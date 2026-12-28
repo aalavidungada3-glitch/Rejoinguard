@@ -1,0 +1,48 @@
+name: test
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: dev }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: pip install -r requirements.txt && pip check && pip freeze
+      - name: TypeScript SDK builds, matches the committed build and passes its tests
+        working-directory: sdk/typescript
+        run: npm install --ignore-scripts && npm run build && git diff --exit-code -- dist && npm test
+      - run: python -m pytest
+
+  clean-install:        # everything together, from an empty database
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python -m scripts.make_env
+      - run: docker compose up --build -d
+      - run: timeout 120 sh -c 'until curl -fs localhost:8000/api/v1/ready; do sleep 2; done'
+      - run: docker compose run --rm certify
+      - run: python -m scripts.demo --check
+      - name: The web page in Chromium, Firefox and WebKit (the engine of Safari)
+        run: |
+          pip install -r requirements-browser.txt
+          playwright install --with-deps chromium firefox webkit
+          python -m pytest tests/browser -rs
+      - if: always()
+        run: docker compose logs

@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RejoinGuard demo</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #14202b; --soft: #55656f; --line: #d5dde1; --page: #eef2f2; --card: #fff; --main: #0b5f59; --tint: #e3f0ee;
+          --good: #17683a; --bad: #a42a22; --badtint: #fbeceb; --wait: #8a5300; --waittint: #fdf3e0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 56px; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0; } h2 { font-size: 18px; margin: 0; }
+  p { margin: 0; color: var(--soft); } header { margin-bottom: 20px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; align-items: start; } .wide { grid-column: 1 / -1; }
+  @media (max-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .between { justify-content: space-between; }
+  label { display: block; font-size: 14px; color: var(--soft); flex: 1 1 130px; }
+  input, select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; font: inherit; color: var(--ink);
+                  background: #fff; border: 1px solid #93a5ae; border-radius: 6px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--main); background: var(--main); color: #fff; cursor: pointer; }
+  button.plain { background: #fff; color: var(--main); } button.risk { background: #fff; color: var(--bad); border-color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; } :focus-visible { outline: 3px solid #e09a1a; outline-offset: 2px; }
+  button.offline { background: var(--wait); border-color: var(--wait); }
+  .places { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 14px; }
+  .place { border: 1px solid var(--main); background: var(--tint); border-radius: 8px; padding: 10px 12px; min-height: 64px; overflow-wrap: anywhere; }
+  .place.free { border-style: dashed; border-color: #93a5ae; background: none; color: var(--soft); }
+  .place small, .place strong { display: block; } small { color: var(--soft); }
+  h2 + ul { margin-top: 12px; } form { margin: 14px 0; } form .row { align-items: end; }
+  ul { list-style: none; margin: 0; padding: 0; } li { border-top: 1px solid var(--line); padding: 9px 0; }
+  li.row { justify-content: space-between; } .what { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .state { font-weight: 600; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .wait { color: var(--wait); }
+  .stolen { border-color: var(--bad); background: var(--badtint); } .note { padding: 10px 12px; border-radius: 6px; background: var(--badtint); color: var(--bad); margin: 12px 0; }
+  .tools { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 14px; }
+  #message { min-height: 48px; padding: 10px 14px; margin-bottom: 16px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); }
+  #message.bad { background: var(--badtint); border-color: var(--bad); } #message.good { background: var(--tint); border-color: var(--main); }
+  .scroll { overflow: auto; max-height: 300px; margin-top: 10px; } table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); white-space: nowrap; } th { color: var(--soft); font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>RejoinGuard</h1>
+    <p>Two laptops ask for administrator access while they are offline. Every request is checked before it counts.</p>
+  </header>
+  <div id="message" role="status">Loading.</div>
+  <section id="setup" hidden>
+    <h2>Start the demo</h2>
+    <p>Run <code>python -m scripts.make_staff</code> and open the link that it prints, or paste both tokens here.</p>
+    <form id="setupForm"><div class="row">
+      <label>Administrator token <input id="admin" type="password" autocomplete="off" required></label>
+      <label>Reviewer token <input id="reviewer" type="password" autocomplete="off" required></label>
+      <button>Set up two laptops</button>
+    </div></form>
+  </section>
+  <div class="grid" id="work" hidden>
+    <section class="wide">
+      <div class="row between"><h2>Administrators of PAYROLL, right now</h2><span id="free"></span></div>
+      <div class="places" id="places"></div>
+    </section>
+    <section id="laptopA"></section>
+    <section id="laptopB"></section>
+    <section class="wide">
+      <h2>Waiting for the reviewer</h2>
+      <ul id="held"></ul>
+    </section>
+    <section class="wide">
+      <div class="row between"><h2>Security log</h2><button class="plain" id="fresh">Start with two new laptops</button></div>
+      <div class="scroll" tabindex="0"><table>
+        <thead><tr><th>Time</th><th>Who</th><th>What</th><th>About</th><th>Result</th></tr></thead><tbody id="log"></tbody>
+      </table></div>
+    </section>
+  </div>
+</main>
+<script type="module">
+import { IndexedDbStore, OfflineClient, httpSender } from "/demo/sdk.js";
+
+const $ = id => document.getElementById(id), KEY = "rejoinguard-access-demo", SYSTEM = "PAYROLL";
+const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || "{}"); } catch { return {}; } };
+const saved = load(), keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+const el = (tag, text = "", cls = "") => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
+const say = (text, cls = "") => { $("message").textContent = text; $("message").className = cls; };
+const AWAY = "The server cannot be reached. Requests are saved on the laptops.";
+// what Chrome and Edge, Firefox and Safari say when there is no answer
+const noAnswer = error => error instanceof TypeError && /fetch|network|load failed/i.test(error.message);
+
+// Another tab or the API may have locked this laptop out, or the login has ended.
+const loggedOut = error => error.status === 401 || / 401$/.test(error.message);
+
+async function call(path, token, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body),
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
+  if (!r.ok) throw Object.assign(new Error(r.status === 401 ? "That token was not accepted. Run make_staff again."
+    : r.status === 429 ? "Too many requests. Wait a minute." : r.status === 409 ? "This request was already decided." : `The server answered ${r.status}.`), { status: r.status });
+  return r.json();
+}
+
+// ---- words for people
+
+const WHY = { REVIEW_REQUIRED: "a reviewer must approve it", BOUND_AMBIGUOUS: "it depends on a request ahead of it",
+  LIMIT_REACHED: "there is no free place", ALREADY_ADMIN: "already an administrator", NOT_ADMIN: "not an administrator",
+  LAST_ADMIN: "the last administrator must stay", CODE_ALREADY_USED: "this code was already used", UNKNOWN_CODE: "there is no such code",
+  GRANT_LIMIT_EXCEEDED: "more than this laptop may do", UNAUTHORIZED_ACTION: "this laptop may not do that", PAYLOAD_INVALID: "not a valid user name",
+  REVIEW_DECLINED: "the reviewer said no", KEY_REVOKED_REVIEW: "the laptop was reported stolen", KEY_REVOKED_DECLINED: "sent from a stolen laptop",
+  KEY_REVOKED: "the laptop was reported stolen", CHAIN_GAP: "an earlier request is missing", CLIENT_QUOTA_WAIT: "this laptop has too many undecided requests",
+  SIG_INVALID: "the signature does not match", IDEMPOTENCY_CONFLICT: "the same request with other content", REVIEWER_CLOSED: "closed by the reviewer",
+  EPOCH_CLOSED: "an old chain", REPLAY_CONFLICT: "sent before" };
+const STATE = { UNSENT: ["Saved on the laptop", "wait"], SENT: ["Sent", "wait"], VALIDATED: ["Being checked", "wait"], ACCEPTED_PENDING_COMMIT: ["Valid, waits for its turn", "wait"],
+  COMMITTED: ["Done", "good"], QUARANTINED: ["Held", "wait"], WAITING_DEPENDENCY: ["Waiting", "wait"], BUFFERED_GAP: ["Waiting", "wait"],
+  REJECTED: ["Refused", "bad"], CLOSED: ["Stopped", "bad"], SUPERSEDED: ["Replaced", "bad"] };
+const why = reason => reason && reason !== "OK" ? WHY[reason] || reason : "";
+const what = (action, payload, item) => action === "raise_limit" ? `Raise the limit by ${payload.by}` : action === "redeem" ? `Use ${item} for ${payload.user}`
+  : action === "grant_admin" ? `Give admin access to ${payload.user}` : action === "revoke_admin" ? `Remove admin access from ${payload.user}`
+  : `${action}: ${Object.values(payload).join(", ")}`;     // a request of another application
+// names the system or item, unless it is the one that this page is about
+const where = (action, item) => action === "redeem" || item === SYSTEM ? "" : ` (${item})`;
+
+// ---- one laptop
+
+class Laptop {
+  constructor(letter) { this.letter = letter; this.info = saved.laptops[letter]; this.box = $("laptop" + letter); this.online = true; this.status = {}; this.draw(); }
+  async open() {
+    this.client = await OfflineClient.open(new IndexedDbStore("rejoinguard-" + this.info.name), { tenantId: "t1", applicationId: "access", clientId: this.info.name });
+  }
+  draw() {
+    const top = el("div", "", "row between"), net = el("button", "Online");
+    top.append(el("h2", "Laptop " + this.letter), net);
+    net.setAttribute("aria-pressed", "true");
+    net.onclick = () => { this.online = !this.online; net.setAttribute("aria-pressed", String(this.online)); net.textContent = this.online ? "Online" : "Offline"; net.className = this.online ? "" : "offline"; refresh(); };
+    this.note = el("div", "Reported stolen. Its login and key no longer work, and its unfinished requests wait for the reviewer.", "note"); this.note.hidden = true;
+    const form = document.createElement("form"), row = el("div", "", "row"), kind = document.createElement("select");
+    for (const [v, t] of [["grant_admin", "Give admin access"], ["revoke_admin", "Remove admin access"], ["raise_limit", "Raise the limit"], ["redeem", "Use a one-time code"]]) kind.append(new Option(t, v));
+    const code = document.createElement("select"); for (const c of ["CODE-1001", "CODE-1002", "CODE-1003"]) code.append(new Option(c, c));
+    const value = document.createElement("input"); value.required = true; value.value = this.letter === "A" ? "field-asha" : "field-ravi"; value.autocomplete = "off";
+    const field = (text, input) => { const l = el("label", text); l.append(input); return l; };
+    const codes = field("Code", code), values = field("User", value); codes.hidden = true;
+    kind.onchange = () => { const number = kind.value === "raise_limit"; codes.hidden = kind.value !== "redeem";
+      values.firstChild.textContent = number ? "By how many" : "User"; value.type = number ? "number" : "text"; value.min = 1; value.max = 100; value.value = number ? 2 : "field-"; };
+    row.append(field("Request", kind), codes, values, el("button", "Sign and save")); form.append(row);
+    form.onsubmit = async e => { e.preventDefault();
+      const action = kind.value, code_ = action === "redeem", v = value.value.trim();
+      try { await this.client.record({ action, resourceType: code_ ? "access_code" : "admin_access", resourceId: code_ ? code.value : SYSTEM, payload: action === "raise_limit" ? { by: Number(v) } : { user: v } }); await refresh(); }
+      catch (error) { say(error.message, "bad"); } };
+    this.form = form; this.list = document.createElement("ul");
+    const tools = el("div", "", "row tools"), button = (text, cls, action) => { const b = el("button", text, cls);
+      b.onclick = async () => { b.disabled = true; try { await action(); await refresh(); } catch (error) { say(error.message, "bad"); } finally { b.disabled = false; } }; tools.append(b); return b; };
+    button("Attack: forge a request", "risk", () => this.forge()); button("Attack: resend the last one", "risk", () => this.resend());
+    this.report = button("Report as stolen", "risk", () => this.stolen());
+    this.box.replaceChildren(top, this.note, form, this.list, tools);
+  }
+  async last() {
+    const row = (await this.client.rows()).filter(r => r.status !== "UNSENT").pop();
+    if (!row) throw new Error("Send at least one request from this laptop first.");
+    return row.body;
+  }
+  async attack(body, name) {
+    try {
+      const [r] = await httpSender("", this.info.token)([body]);
+      if (r.stored) say(`${name}: RejoinGuard already knew this request and gave the old answer (${(STATE[r.status] || [r.status])[0].toLowerCase()}). Nothing happened twice.`, "good");
+      else say(`${name}: refused, ${why(r.reason)}.`, "good");
+    } catch (error) {
+      if (loggedOut(error)) say(`${name}: refused, this laptop can no longer log in.`, "good");
+      else say(noAnswer(error) ? AWAY : error.message, "bad");
+    }
+  }
+  async forge() {
+    const op = JSON.parse(await this.last());
+    Object.assign(op, { operation_id: crypto.randomUUID(), sequence: op.sequence + 1, action: "grant_admin", resource_type: "admin_access", resource_id: SYSTEM, payload: { user: "field-evil" } });
+    await this.attack(JSON.stringify(op), "Forged request for field-evil");
+  }
+  async resend() { await this.attack(await this.last(), "Old request sent again"); }
+  async stolen() {
+    const r = await call(`/api/v1/admin/clients/${this.info.name}/contain`, saved.admin, {});
+    this.info.stolen = true; keep();
+    say(`Laptop ${this.letter} is locked out. ${r.unfinished_operations} unfinished request${r.unfinished_operations === 1 ? " is" : "s are"} on hold.`, "good");
+  }
+  async sync() {
+    try { await this.exchange(); }
+    catch (error) {
+      if (this.info.stolen || !loggedOut(error)) throw error;
+      this.info.stolen = true; keep();
+      await this.exchange();
+    } finally { await this.show(); }        // also without a server, so that saved work is always visible
+  }
+  async exchange() {
+    if (this.online && !this.info.stolen) {
+      const send = httpSender("", this.info.token);
+      await this.client.sync(async bodies => { const results = await send(bodies);
+        for (const r of results) if (r.stored) { this.info.uids[r.operation_id] = r.operation_uid; this.status[r.operation_id] = r; } else say(`Laptop ${this.letter}: refused, ${why(r.reason)}.`, "bad");
+        keep(); return results; });
+    }
+    const rows = await this.client.rows();
+    if (this.online || this.info.stolen) for (const r of rows) {
+      const uid = this.info.uids[r.operationId], known = this.status[r.operationId];
+      if (uid && !["COMMITTED", "REJECTED", "CLOSED"].includes(known?.status)) this.status[r.operationId] = await call("/api/v1/operations/" + uid, this.info.stolen ? saved.reviewer : this.info.token);
+    }
+  }
+  async show() {
+    const rows = await this.client.rows();
+    this.box.classList.toggle("stolen", !!this.info.stolen); this.note.hidden = !this.info.stolen; this.form.hidden = !!this.info.stolen; this.report.hidden = !!this.info.stolen;
+    this.list.replaceChildren(...(rows.length ? rows.reverse().map(r => {
+      const op = JSON.parse(r.body), s = r.status === "UNSENT" ? { status: "UNSENT" } : this.status[r.operationId] || { status: "SENT" }, [text, cls] = STATE[s.status] || [s.status, ""];
+      const li = el("li", "", "row"), state = el("div"); state.append(el("span", text, "state " + cls)); if (why(s.reason)) state.append(el("small", ": " + why(s.reason)));
+      li.append(el("div", `${op.sequence}. ${what(op.action, op.payload, op.resource_id)}`, "what"), state); return li;
+    }) : [el("li", "No requests yet.")]));
+  }
+}
+
+// ---- the rest of the page
+
+const letterOf = name => Object.keys(saved.laptops).find(l => saved.laptops[l].name === name);
+async function drawSystem() {
+  const { systems } = await call("/demo/state", saved.reviewer), s = systems.find(x => x.system_id === SYSTEM), free = s.admin_limit - s.admins.length;
+  $("free").textContent = `${s.admins.length} of ${s.admin_limit} places used`;
+  $("places").replaceChildren(...s.admins.map(a => { const d = el("div", "", "place"), by = letterOf(a.granted_by);
+    d.append(el("strong", a.username), el("small", by ? "added by laptop " + by : a.granted_by === "setup" ? "from the start" : "added by another laptop")); return d; }),
+    ...Array.from({ length: Math.min(free, 24) }, () => el("div", "Free place", "place free")));
+}
+async function drawHeld() {
+  const { operations } = await call("/api/v1/quarantine", saved.reviewer);
+  // Replace the buttons only when something changed. Otherwise a click could hit one that is just being replaced.
+  const now = "now:" + operations.map(o => o.operation_uid + o.reason_code).join();
+  if ($("held").dataset.now === now) return;
+  $("held").dataset.now = now;
+  $("held").replaceChildren(...(operations.length ? operations.map(o => {
+    const li = el("li", "", "row"), by = letterOf(o.client_id), text = el("div", "", "what"), buttons = el("div", "", "row");
+    text.append(el("div", what(o.action, o.payload, o.resource_id) + where(o.action, o.resource_id)), el("small", `${by ? "Laptop " + by : o.client_id}: ${why(o.reason_code)}`));
+    const add = (label, cls, body) => { const b = el("button", label, cls); b.onclick = async () => { b.disabled = true;
+      try { await call("/api/v1/review/" + o.operation_uid, saved.reviewer, { justification: "demo page", ...body }); say("The reviewer's answer was recorded. RejoinGuard checks the request again."); b.blur(); await refresh(); }
+      catch (error) { b.disabled = false; say(noAnswer(error) ? AWAY : error.message, "bad"); } }; buttons.append(b); };
+    if (o.reason_code === "REVIEW_REQUIRED") { add("Approve", "", { kind: "CONFIRMATION", satisfied: true }); add("Decline", "plain", { kind: "CONFIRMATION", satisfied: false }); }
+    else if (o.reason_code === "KEY_REVOKED_REVIEW") { add("It was sent before the theft", "", { kind: "CONFIRMATION", satisfied: true }); add("Reject it", "plain", { kind: "CONFIRMATION", satisfied: false }); }
+    else add("Close it", "plain", { kind: "CLOSURE" });
+    li.append(text, buttons); return li;
+  }) : [el("li", "Nothing is waiting.")]));
+}
+async function drawLog() {
+  const { events } = await call("/api/v1/admin/audit", saved.admin);
+  $("log").replaceChildren(...events.map(e => { const tr = document.createElement("tr"), name = x => letterOf(x) ? "Laptop " + letterOf(x) : x || "";
+    for (const v of [new Date(e.created_at).toLocaleTimeString(), name(e.actor), e.action, name(e.target).slice(0, 36), e.outcome]) tr.append(el("td", v)); return tr; }));
+}
+
+let laptops = [];
+async function setup() {
+  try { await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]); }
+  catch { throw new Error("This browser cannot make the keys that the laptops need. It needs Chrome or Edge 137, Firefox 129 or Safari 17, or newer. Open the page at http://localhost:8000/demo."); }
+  saved.laptops = {};
+  for (const letter of ["A", "B"]) {
+    const name = `laptop-${letter.toLowerCase()}-${crypto.randomUUID().slice(0, 6)}`;
+    saved.laptops[letter] = { name, uids: {} };
+    const client = await OfflineClient.open(new IndexedDbStore("rejoinguard-" + name), { tenantId: "t1", applicationId: "access", clientId: name });
+    const { token } = await call("/api/v1/admin/clients", saved.admin, { application_id: "access", client_id: name, public_key: await client.publicKey(), grants: [
+      { action: "grant_admin", resource_type: "admin_access", resource_scope: SYSTEM, limits: { users: "field-*" } }, { action: "revoke_admin", resource_type: "admin_access", resource_scope: SYSTEM, limits: { users: "field-*" } },
+      { action: "raise_limit", resource_type: "admin_access", resource_scope: SYSTEM, limits: { max_raise: 5 } }, { action: "redeem", resource_type: "access_code", resource_scope: "CODE-*" }] });
+    saved.laptops[letter].token = token;
+  }
+  keep();
+}
+async function start() {
+  if (!saved.laptops?.B?.token) await setup();
+  const fresh = ["A", "B"].map(letter => new Laptop(letter));
+  for (const l of fresh) await l.open();
+  laptops = fresh;
+  $("setup").hidden = true; $("work").hidden = false;
+  say("Ready. These laptops may change field-* users only, and may ask to raise the limit by up to 5.");
+}
+let busy = false, again = false, away = false, starting = false;
+async function refresh() {
+  if (!laptops.length || starting) return;
+  if (busy) { again = true; return; }
+  busy = true;
+  const mine = laptops;       // new laptops may replace these while the page waits for an answer
+  try {
+    for (const l of mine) await l.sync();
+    await Promise.all([drawSystem(), drawHeld(), drawLog()]);
+    if (away) { away = false; say("The server is back.", "good"); }
+  } catch (error) {
+    if (mine !== laptops || starting) return;
+    if (loggedOut(error)) askForTokens(error.message);
+    else { away = noAnswer(error); say(away ? AWAY : error.message, "bad"); }
+  } finally { busy = false; if (again) { again = false; refresh(); } }
+}
+function askForTokens(why) {
+  laptops = []; delete saved.laptops; delete saved.admin; delete saved.reviewer; keep();
+  $("setup").hidden = false; $("work").hidden = true; say(why, "bad");
+}
+async function begin(newLaptops = false) {
+  if (starting) return;
+  starting = true;
+  if (newLaptops) delete saved.laptops;
+  try { await start(); starting = false; await refresh(); }
+  catch (error) { askForTokens(noAnswer(error) ? "The server cannot be reached. Is Docker running?" : error.message); }
+  finally { starting = false; }
+}
+$("setupForm").onsubmit = e => { e.preventDefault(); saved.admin = $("admin").value.trim(); saved.reviewer = $("reviewer").value.trim(); $("setupForm").reset(); begin(true); };
+$("fresh").onclick = () => begin(true);
+
+// the link from make_staff carries the tokens after the #, which is never sent to a server
+const link = new URLSearchParams(location.hash.slice(1));
+if (link.get("admin")) { Object.assign(saved, { admin: link.get("admin"), reviewer: link.get("reviewer") }); delete saved.laptops; keep(); history.replaceState(null, "", location.pathname); }
+if (saved.admin && saved.reviewer) await begin(); else { $("setup").hidden = false; say("Waiting for the two tokens."); }
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

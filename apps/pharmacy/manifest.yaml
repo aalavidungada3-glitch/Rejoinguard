@@ -1,0 +1,18 @@
+# A complete application integration. No Python code is needed.
+application_id: pharmacy
+database_env: PHARMACY_DB
+resources:
+  medicine_stock:
+    policy: counter
+    table: medicines
+    key: code
+    value: units
+    version: row_version
+    increase: restock
+    decrease: dispense
+    review_above: 200
+  locker:
+    policy: unique
+    table: locker_claims
+    key: locker_id
+    holder: taken_by

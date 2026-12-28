@@ -1,0 +1,12 @@
+# Exact versions, so every computer installs the same ones. Change them on purpose, then run all tests.
+fastapi==0.136.1
+starlette==1.0.1
+uvicorn==0.54.0
+pydantic==2.13.5
+sqlalchemy==2.0.59
+alembic==1.18.4
+psycopg[binary]==3.3.4
+cryptography==50.0.1
+httpx==0.28.1
+pyyaml==6.0.3
+pytest==9.1.1

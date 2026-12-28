@@ -1,0 +1,12 @@
+# Used by scripts.certify. {n} becomes a new random name each time.
+application_id: booking
+valid:
+  action: register
+  resource_type: booking
+  resource_id: CERTIFY-{n}
+  payload: { holder: certification }
+impossible:
+  action: register
+  resource_type: booking
+  resource_id: CERTIFY-{n}
+  payload: { holder: somebody else }
