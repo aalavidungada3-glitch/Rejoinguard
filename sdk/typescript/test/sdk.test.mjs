@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MemoryStore, OfflineClient, canonical, httpSender, genesisHash, operationDigest, signingBytes } from "../dist/index.js";
+import { MemoryStore, OfflineClient, canonical, generateKeyPair, httpSender, genesisHash, operationDigest, signingBytes } from "../dist/index.js";
 
 const vectors = JSON.parse(readFileSync(new URL("../../../tests/vectors/signing.json", import.meta.url), "utf8"));
 const ids = { tenantId: "t1", applicationId: "textile-wms", clientId: "web" };
@@ -62,4 +62,29 @@ test("sends large work in several requests", async () => {
 test("never sends the token over plain HTTP", () => {
   assert.throws(() => httpSender("http://example.com", "t"));
   for (const ok of ["", "https://example.com", "http://localhost:8000"]) httpSender(ok, "t");
+});
+
+/** The next `times` attempts to make a key fail with this error. Returns how often it was tried. */
+function failingKeys(t, name, times) {
+  const real = crypto.subtle.generateKey.bind(crypto.subtle);
+  return t.mock.method(crypto.subtle, "generateKey", async (...a) => {
+    if (times-- > 0) throw new DOMException("no key", name);
+    return real(...a);
+  }).mock;
+}
+test("a key that could not be made is tried again, and then works", async t => {
+  const tries = failingKeys(t, "OperationError", 2);
+  const c = await OfflineClient.open(new MemoryStore(), ids);
+  assert.equal(tries.callCount(), 3);
+  assert.match(await c.publicKey(), /^[0-9a-f]{64}$/);
+  assert.equal((await c.record(sale(1))).signature.length, 128);
+});
+test("gives up after five attempts, and at once without Ed25519", async t => {
+  const tries = failingKeys(t, "OperationError", 99);
+  await assert.rejects(generateKeyPair(), { name: "OperationError" });
+  assert.equal(tries.callCount(), 5);
+  t.mock.restoreAll();
+  const once = failingKeys(t, "NotSupportedError", 99);
+  await assert.rejects(generateKeyPair(), { name: "NotSupportedError" });
+  assert.equal(once.callCount(), 1);
 });

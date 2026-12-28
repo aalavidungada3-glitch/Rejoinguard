@@ -69,6 +69,9 @@ export declare function canonical(value: Json, depth?: number): string;
 export declare const operationDigest: (env: Envelope) => Promise<string>;
 export declare const signingBytes: (env: Envelope) => Promise<Uint8Array<ArrayBuffer>>;
 export declare const genesisHash: (ids: Ids, epoch: number) => Promise<string>;
+/** WebKit on Linux fails about once in 120 times with an OperationError. A new attempt makes a new random key.
+ *  Any other error, such as a browser without Ed25519, is reported at once. */
+export declare function generateKeyPair(): Promise<CryptoKeyPair>;
 export interface Work {
     action: string;
     resourceType: string;

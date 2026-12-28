@@ -21,6 +21,8 @@ from scripts.local import local_url, rejoinguard_url
 playwright = pytest.importorskip("playwright.sync_api", reason="Playwright is not installed")
 expect, Error = playwright.expect, playwright.Error
 SITE = os.environ.get("DEMO_SITE", "http://localhost:8000")
+# WebKit reports a request that a reload has cancelled as an error of the page, in these words
+CANCELLED = re.compile(re.escape(SITE.split(":", 1)[1][1:]) + r"/\S+ due to access control checks\.")
 BROWSERS = os.environ.get("BROWSERS", "chromium,firefox,webkit").split(",")
 SCREENS = {"desktop": {"viewport": {"width": 1280, "height": 900}}, "small laptop": {"viewport": {"width": 1024, "height": 700}},
            "tablet": {"viewport": {"width": 768, "height": 1024}, "has_touch": True},
@@ -84,6 +86,12 @@ class Demo:
         self.message = self.page.locator("#message")
         if link: expect(self.page.locator("#work")).to_be_visible(timeout=15000)
     def watch(self, page): page.on("pageerror", lambda e: self.problems.append(str(e)))
+    def reload(self, page=None):
+        """Reloads. Only what WebKit says about requests cancelled by this reload is not a problem of the page."""
+        page, before = page or self.page, len(self.problems)
+        page.reload()
+        if self.context.browser.browser_type.name == "webkit":
+            self.problems[before:] = [p for p in self.problems[before:] if not CANCELLED.fullmatch(p)]
     def laptop(self, letter): return self.page.locator("#laptop" + letter)
     def ask(self, letter, kind, value, code=None):
         box = self.laptop(letter)
@@ -186,7 +194,7 @@ def test_work_survives_a_reload(demo):
     demo.press("A", "Online")
     demo.ask("A", "grant_admin", "field-asha")
     expect(demo.row("A", "field-asha")).to_contain_text("Saved on the laptop")
-    demo.page.reload()
+    demo.reload()
     expect(demo.row("A", "field-asha")).to_contain_text("Done")            # after a reload it is online again
 
 def test_server_away_and_back(demo):
@@ -216,7 +224,7 @@ def test_a_laptop_reported_somewhere_else_does_not_freeze_the_page(demo):
 def test_expired_staff_login_shows_the_form_again(demo):
     demo.page.evaluate("""() => { const k = 'rejoinguard-access-demo', s = JSON.parse(sessionStorage.getItem(k));
         s.admin = s.reviewer = 'expired'; sessionStorage.setItem(k, JSON.stringify(s)); }""")
-    demo.page.reload()
+    demo.reload()
     expect(demo.page.locator("#setup")).to_be_visible()
     expect(demo.message).to_contain_text("not accepted")
 
@@ -265,7 +273,7 @@ def test_new_laptops_again_and_again(demo):
 def test_two_tabs_with_the_same_laptops(demo):
     saved = demo.page.evaluate("sessionStorage.getItem('rejoinguard-access-demo')")
     other = demo.context.new_page(); demo.watch(other)
-    other.goto(SITE + "/demo"); other.evaluate("s => sessionStorage.setItem('rejoinguard-access-demo', s)", saved); other.reload()
+    other.goto(SITE + "/demo"); other.evaluate("s => sessionStorage.setItem('rejoinguard-access-demo', s)", saved); demo.reload(other)
     expect(other.locator("#work")).to_be_visible()
     demo.ask("A", "grant_admin", "field-one")
     box = other.locator("#laptopA"); box.locator("input").fill("field-two"); box.get_by_role("button", name="Sign and save").click()

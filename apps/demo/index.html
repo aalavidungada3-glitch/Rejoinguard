@@ -77,7 +77,7 @@
   </div>
 </main>
 <script type="module">
-import { IndexedDbStore, OfflineClient, httpSender } from "/demo/sdk.js";
+import { IndexedDbStore, OfflineClient, generateKeyPair, httpSender } from "/demo/sdk.js";
 
 const $ = id => document.getElementById(id), KEY = "rejoinguard-access-demo", SYSTEM = "PAYROLL";
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || "{}"); } catch { return {}; } };
@@ -246,7 +246,7 @@ async function drawLog() {
 
 let laptops = [];
 async function setup() {
-  try { await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]); }
+  try { await generateKeyPair(); }
   catch { throw new Error("This browser cannot make the keys that the laptops need. It needs Chrome or Edge 137, Firefox 129 or Safari 17, or newer. Open the page at http://localhost:8000/demo."); }
   saved.laptops = {};
   for (const letter of ["A", "B"]) {

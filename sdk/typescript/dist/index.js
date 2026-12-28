@@ -40,9 +40,22 @@ export const signingBytes = async (env) => encoder.encode("rejoinguard/v1/signat
 export const genesisHash = (ids, epoch) => sha256("rejoinguard/v1/genesis\u0000" + canonical({
     tenant_id: ids.tenantId, application_id: ids.applicationId, client_id: ids.clientId, epoch
 }));
+/** WebKit on Linux fails about once in 120 times with an OperationError. A new attempt makes a new random key.
+ *  Any other error, such as a browser without Ed25519, is reported at once. */
+export async function generateKeyPair() {
+    for (let left = 4;; left--) {
+        try {
+            // extractable = false: page scripts can use the private key but can never read it
+            return await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+        }
+        catch (e) {
+            if (left === 0 || e?.name !== "OperationError")
+                throw e;
+        }
+    }
+}
 async function newKey() {
-    // extractable = false: page scripts can use the private key but can never read it
-    const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+    const pair = await generateKeyPair();
     return { privateKey: pair.privateKey, publicKey: hex(await crypto.subtle.exportKey("raw", pair.publicKey)) };
 }
 export class OfflineClient {
