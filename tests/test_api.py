@@ -156,3 +156,7 @@ def test_contain_a_stolen_device_and_read_the_log(site):
     assert ("ADMIN", "CONTAIN_DEVICE", "a") in events and any(e[:2] == ("a", "DENIED") for e in events)
     other = http.get("/api/v1/admin/audit", headers=bearer(db, "ADMIN", "t2")).json()["events"]
     assert not any(e["target"] == "a" for e in other)
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_the_list_of_endpoints_is_not_public(site, path):
+    assert site[0].get(path).status_code == 404

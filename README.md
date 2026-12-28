@@ -32,7 +32,7 @@ If port 5432 is busy, add the line `DB_PORT=5433` to `.env`. Without Node.js, 2 
 | The comparison with escrow and strict order | `python -m eval.run 5000` |
 | The charts | `python -m eval.charts` |
 | Speed on this computer | `python -m eval.speed 1000` |
-| Only the tests | `python -m pytest --ignore=tests/browser` (expect 429 passed) |
+| Only the tests | `python -m pytest --ignore=tests/browser` (expect 432 passed) |
 | The tests of the web page | See below |
 
 ## Test the web page in browsers
@@ -93,13 +93,31 @@ the receipts or the permissions, it says `NOT READY` and names every problem. Th
 - An operation can touch one item only
 - See "What is not covered" in `docs/SECURITY.md`
 
+## Backups
+
+```bash
+python -m scripts.backup             # saves all five databases in backups/<time>, while the system runs
+python -m scripts.backup --check     # restores the newest into a temporary database and compares every table
+```
+
+To restore for real, with the same `.env`. **The first command deletes the current data:**
+
+```bash
+docker compose down -v
+docker compose up -d --wait db
+python -m scripts.backup --restore backups/<time>
+docker compose up -d
+```
+
+With the production file, add `-f docker-compose.yml -f docker-compose.prod.yml` to each `docker compose` command.
+
 ## Before real use
 
 1. Put the API behind a reverse proxy with HTTPS and limits per address.
-2. Remove `ADAPTER_HTTP_HOSTS` and `DEMO_PAGE` from `.env`, and `ACCESS_VIEW_DB` from `docker-compose.yml`.
-   Use `https://` for remote adapters.
+2. Set `BOOKING_URL=https://...` in `.env`, and start with `docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d`.
+   This leaves out the demo page, its database access and plain HTTP to adapters.
 3. Move the application databases to their own servers.
 4. Run `python -m scripts.certify <name>` against a test copy of each remote adapter.
-5. Add backups, monitoring, load tests and an independent security review.
+5. Run the backup above on a schedule and copy it to another computer. Add monitoring, load tests and an independent security review.
 
 See `docs/ARCHITECTURE.md` for the diagram and `FIXES.md` for the problems found so far.

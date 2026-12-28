@@ -31,7 +31,7 @@ def without_nul(value):
 Text = Annotated[str, AfterValidator(without_nul)]
 NO_STORE = {"Cache-Control": "no-store"}        # after an update, the browser must not show the old page
 
-app = FastAPI(title="RejoinGuard")
+app = FastAPI(title="RejoinGuard", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(BodyLimit)
 
 @lru_cache

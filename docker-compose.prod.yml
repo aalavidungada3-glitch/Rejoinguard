@@ -1,0 +1,29 @@
+# Settings for real use, on top of docker-compose.yml. No demo page, and remote adapters only over HTTPS:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+# Needs Docker Compose 2.24 or newer. BOOKING_URL must be the https:// address of the real booking service.
+services:
+  db:       # a named volume, so the data survives `docker compose down` (but not `down -v`)
+    volumes: ["db-data:/var/lib/postgresql/data"]
+
+  api:
+    environment:
+      DEMO_PAGE: !reset null
+      ACCESS_VIEW_DB: !reset null
+
+  worker:
+    environment:
+      ADAPTER_HTTP_HOSTS: !reset null
+      BOOKING_URL: ${BOOKING_URL:?set it in .env to the https address of the booking service}
+
+  booking:      # the example service speaks plain HTTP, so it is not started here
+    profiles: ["demo-only"]
+
+  certify:
+    environment:
+      ADAPTER_HTTP_HOSTS: !reset null
+      BOOKING_URL: ${BOOKING_URL:?set it in .env to the https address of the booking service}
+    depends_on: !override
+      migrate: {condition: service_completed_successfully}
+
+volumes:
+  db-data:
