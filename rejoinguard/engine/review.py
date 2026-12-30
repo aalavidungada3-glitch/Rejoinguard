@@ -2,6 +2,7 @@ from sqlalchemy import text
 from rejoinguard import registry
 from rejoinguard.db.audit import audit
 from rejoinguard.engine.trust import NEEDS_REVIEW
+from rejoinguard.intake.daily_limit import HOLDS
 
 class ReviewError(Exception):
     """code is NOT_FOUND, FORBIDDEN or NOT_REVIEWABLE."""
@@ -23,7 +24,9 @@ def confirm(db, reviewer: dict, operation_uid: str, satisfied: bool, justificati
         if row is None:
             raise ReviewError("NOT_FOUND")
         policy, _ = registry.lookup(row["application_id"])
-        if row["status"] != "QUARANTINED" or row["reason_code"] not in [NEEDS_REVIEW, *policy.reviewable_reasons()]:
+        before_queue = row["status"] == "WAITING_DEPENDENCY" and row["reason_code"] in HOLDS
+        in_queue = row["status"] == "QUARANTINED" and row["reason_code"] in [NEEDS_REVIEW, *policy.reviewable_reasons()]
+        if not (before_queue or in_queue):
             raise ReviewError("NOT_REVIEWABLE")
         finding = "SATISFIED" if satisfied else "NOT_SATISFIED"
         c.execute(text("""
@@ -32,8 +35,9 @@ def confirm(db, reviewer: dict, operation_uid: str, satisfied: bool, justificati
             VALUES (:u, :r, 'CONFIRMATION', :f, :p, :j)"""),
             {"u": operation_uid, "r": row["reason_code"], "f": finding,
              "p": reviewer["principal_id"], "j": justification})
-        c.execute(text("UPDATE operations SET needs_evaluation = true WHERE operation_uid = :u"),
-                  {"u": operation_uid})
+        if in_queue:        # the worker looks at waiting requests by itself
+            c.execute(text("UPDATE operations SET needs_evaluation = true WHERE operation_uid = :u"),
+                      {"u": operation_uid})
         audit(c, reviewer["tenant_id"], reviewer["principal_id"], "REVIEW", operation_uid, finding)
 
 def close(db, reviewer: dict, operation_uid: str, justification: str) -> None:

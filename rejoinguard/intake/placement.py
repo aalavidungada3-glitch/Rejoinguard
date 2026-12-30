@@ -3,6 +3,8 @@ import hashlib
 from dataclasses import dataclass
 from urllib.parse import quote
 from sqlalchemy import text
+from rejoinguard.db.audit import audit
+from rejoinguard.intake import daily_limit
 
 CLIENT_QUOTA = 3          # undecided operations one device may have on one item
 MAX_WAITING = 500         # waiting operations one device may have in total
@@ -70,13 +72,14 @@ def dependency_problem(c, env) -> Place | None:
 
 def quota_full(c, env, rkey) -> bool:
     """True if this device already has enough undecided work here, or older work still waiting."""
-    who = {"t": env.tenant_id, "c": env.client_id, "k": rkey, "e": env.epoch, "s": env.sequence}
+    who = {"t": env.tenant_id, "c": env.client_id, "k": rkey, "e": env.epoch, "s": env.sequence,
+           "line": ["CLIENT_QUOTA_WAIT", *daily_limit.HOLDS]}
     undecided = c.execute(text("""
         SELECT count(*) FROM operations WHERE resource_key = :k AND tenant_id = :t AND client_id = :c
           AND status IN ('VALIDATED','QUARANTINED')"""), who).scalar_one()
     older = c.execute(text("""
         SELECT count(*) FROM operations WHERE resource_key = :k AND tenant_id = :t AND client_id = :c
-          AND status = 'WAITING_DEPENDENCY' AND reason_code = 'CLIENT_QUOTA_WAIT'
+          AND status = 'WAITING_DEPENDENCY' AND reason_code = ANY(:line)
           AND (epoch, sequence) < (:e, :s)"""), who).scalar_one()
     return undecided >= CLIENT_QUOTA or older > 0
 
@@ -93,6 +96,9 @@ def find_place(c, env) -> Place:
     problem = dependency_problem(c, env)
     if problem:
         return problem
+    stop = daily_limit.ask(c, env, rkey)
+    if stop:
+        return Place(*stop)
     if quota_full(c, env, rkey):
         return Place("WAITING_DEPENDENCY", "CLIENT_QUOTA_WAIT")
     pending = c.execute(text("""
@@ -111,3 +117,6 @@ def save_place(c, uid, place: Place) -> None:
         WHERE operation_uid = :u"""),
         {"s": place.status, "r": place.reason, "i": place.index,
          "work": place.status == "VALIDATED", "u": uid})
+    if place.reason in daily_limit.HOLDS:       # happens once: from here only a reviewer's answer or time moves it
+        who = c.execute(text("SELECT tenant_id, client_id, operation_id FROM operations WHERE operation_uid = :u"), {"u": uid}).one()
+        audit(c, who.tenant_id, who.client_id, "HELD_BEFORE_QUEUE", who.operation_id, place.reason)

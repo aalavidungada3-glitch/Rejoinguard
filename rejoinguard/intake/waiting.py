@@ -1,12 +1,16 @@
 """Run by the worker every second: moves waiting operations on when they are ready."""
 from sqlalchemy import text
 from rejoinguard.contracts.envelope import Envelope
+from rejoinguard.intake.daily_limit import HOLDS
 from rejoinguard.intake.placement import Deferred, find_place, save_place
 
-# Every operation that might be able to move. There is no LIMIT, so none can be starved.
+# Every operation that might be able to move. One that is held for a reviewer moves only after an answer. There is no LIMIT, so none can be starved.
 READY = """
   SELECT w.operation_uid, w.tenant_id, w.client_id, w.resource_key, w.reason_code FROM operations w
-  WHERE w.status = 'WAITING_DEPENDENCY' AND NOT EXISTS (
+  WHERE w.status = 'WAITING_DEPENDENCY'
+    AND (w.reason_code IS NULL OR w.reason_code <> ALL(:holds) OR EXISTS (SELECT 1 FROM review_evidence e
+      WHERE e.operation_uid = w.operation_uid AND e.kind = 'CONFIRMATION' AND e.reason_ref = w.reason_code))
+    AND NOT EXISTS (
     SELECT 1 FROM operation_dependencies d LEFT JOIN operations p
       ON p.tenant_id = w.tenant_id AND p.client_id = d.dep_client_id AND p.operation_id = d.dep_operation_id
     WHERE d.operation_uid = w.operation_uid
@@ -20,7 +24,7 @@ def release_waiting(db) -> int:
     """Returns how many operations stopped waiting."""
     moved = close_old(db) + reject_cycles(db)
     with db.connect() as c:
-        ready = c.execute(text(READY)).mappings().all()
+        ready = c.execute(text(READY), {"holds": list(HOLDS)}).mappings().all()
     over_quota = set()      # (tenant, device, item): the rest of that line cannot move either
     for r in ready:
         uid, line = r["operation_uid"], (r["tenant_id"], r["client_id"], r["resource_key"])

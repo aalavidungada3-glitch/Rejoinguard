@@ -1,10 +1,10 @@
 import logging
-from fnmatch import fnmatchcase
 from sqlalchemy import text
 from rejoinguard import registry
 from rejoinguard.contracts.envelope import Envelope
 from rejoinguard.contracts.signing import operation_digest, payload_hash
 from rejoinguard.db.audit import audit
+from rejoinguard.intake import daily_limit
 from rejoinguard.intake.checks import chain_position, parse_envelope, signature_ok
 from rejoinguard.intake.placement import (
     MAX_TENANT, MAX_WAITING, Deferred, Place, find_place, resource_key, save_place, was_never_in_chain)
@@ -28,23 +28,15 @@ def stored(operation_id, uid, status, reason) -> dict:
 def authorize(c, env, policy) -> str | None:
     if env.payload_schema_version != 1:
         return "SCHEMA_UNSUPPORTED"
-    grants = c.execute(text("""
-        SELECT resource_scope, limits FROM client_grants
-        WHERE tenant_id = :t AND client_id = :c AND action = :a AND resource_type = :r"""),
-        {"t": env.tenant_id, "c": env.client_id, "a": env.action,
-         "r": env.resource_type}).mappings().all()
-    reason = "UNAUTHORIZED_ACTION"
-    for g in grants:
-        if fnmatchcase(env.resource_id, g["resource_scope"]):
-            try:
-                reason = policy.authorize(env, g["limits"])
-            except Exception:       # for example {"max_receipt": "1000"}: text instead of a number
-                log.exception("a permission of %s cannot be used", env.client_id)
-                reason = "PERMISSION_INVALID"
-            if reason is None:
-                return None
-    return reason
-
+    allow, reason = daily_limit.permissions(env, policy, daily_limit.matching(c, env))
+    if not allow:
+        return reason
+    try:
+        daily_limit.strictest(allow)
+    except ValueError:
+        log.error("a daily limit of %s cannot be used", env.client_id)
+        return "PERMISSION_INVALID"
+    return None
 
 LOCK_CHECKPOINT = """
     SELECT s.last_verified_seq, s.last_op_hash, s.closed_reason, k.application_id

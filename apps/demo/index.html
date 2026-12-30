@@ -107,6 +107,7 @@ const WHY = { REVIEW_REQUIRED: "a reviewer must approve it", BOUND_AMBIGUOUS: "i
   GRANT_LIMIT_EXCEEDED: "more than this laptop may do", UNAUTHORIZED_ACTION: "this laptop may not do that", PAYLOAD_INVALID: "not a valid user name",
   REVIEW_DECLINED: "the reviewer said no", KEY_REVOKED_REVIEW: "the laptop was reported stolen", KEY_REVOKED_DECLINED: "sent from a stolen laptop",
   KEY_REVOKED: "the laptop was reported stolen", CHAIN_GAP: "an earlier request is missing", CLIENT_QUOTA_WAIT: "this laptop has too many undecided requests",
+  DAILY_LIMIT_REVIEW: "more changes than this laptop may make in a day without a reviewer", DAILY_LIMIT_DECLINED: "over the daily limit, and the reviewer said no",
   SIG_INVALID: "the signature does not match", IDEMPOTENCY_CONFLICT: "the same request with other content", REVIEWER_CLOSED: "closed by the reviewer",
   EPOCH_CLOSED: "an old chain", REPLAY_CONFLICT: "sent before" };
 const STATE = { UNSENT: ["Saved on the laptop", "wait"], SENT: ["Sent", "wait"], VALIDATED: ["Being checked", "wait"], ACCEPTED_PENDING_COMMIT: ["Valid, waits for its turn", "wait"],
@@ -205,7 +206,7 @@ class Laptop {
     const rows = await this.client.rows();
     this.box.classList.toggle("stolen", !!this.info.stolen); this.note.hidden = !this.info.stolen; this.form.hidden = !!this.info.stolen; this.report.hidden = !!this.info.stolen;
     this.list.replaceChildren(...(rows.length ? rows.reverse().map(r => {
-      const op = JSON.parse(r.body), s = r.status === "UNSENT" ? { status: "UNSENT" } : this.status[r.operationId] || { status: "SENT" }, [text, cls] = STATE[s.status] || [s.status, ""];
+      const op = JSON.parse(r.body), s = r.status === "UNSENT" ? { status: "UNSENT" } : this.status[r.operationId] || { status: "SENT" }, [text, cls] = STATE[s.reason === "DAILY_LIMIT_REVIEW" ? "QUARANTINED" : s.status] || [s.status, ""];
       const li = el("li", "", "row"), state = el("div"); state.append(el("span", text, "state " + cls)); if (why(s.reason)) state.append(el("small", ": " + why(s.reason)));
       li.append(el("div", `${op.sequence}. ${what(op.action, op.payload, op.resource_id)}`, "what"), state); return li;
     }) : [el("li", "No requests yet.")]));
@@ -222,19 +223,29 @@ async function drawSystem() {
     d.append(el("strong", a.username), el("small", by ? "added by laptop " + by : a.granted_by === "setup" ? "from the start" : "added by another laptop")); return d; }),
     ...Array.from({ length: Math.min(free, 24) }, () => el("div", "Free place", "place free")));
 }
+async function report(name) {
+  await call(`/api/v1/admin/clients/${name}/contain`, saved.admin, {});
+  const letter = letterOf(name);
+  if (letter) { saved.laptops[letter].stolen = true; keep(); }
+  say(`${letter ? "Laptop " + letter : name} is locked out, and its request was declined.`, "good");
+}
 async function drawHeld() {
   const { operations } = await call("/api/v1/quarantine", saved.reviewer);
   // Replace the buttons only when something changed. Otherwise a click could hit one that is just being replaced.
-  const now = "now:" + operations.map(o => o.operation_uid + o.reason_code).join();
+  const now = "now:" + operations.map(o => [o.operation_uid, o.reason_code, o.free_used_24h, o.allowed_24h]).join();
   if ($("held").dataset.now === now) return;
   $("held").dataset.now = now;
   $("held").replaceChildren(...(operations.length ? operations.map(o => {
     const li = el("li", "", "row"), by = letterOf(o.client_id), text = el("div", "", "what"), buttons = el("div", "", "row");
     text.append(el("div", what(o.action, o.payload, o.resource_id) + where(o.action, o.resource_id)), el("small", `${by ? "Laptop " + by : o.client_id}: ${why(o.reason_code)}`));
-    const add = (label, cls, body) => { const b = el("button", label, cls); b.onclick = async () => { b.disabled = true;
-      try { await call("/api/v1/review/" + o.operation_uid, saved.reviewer, { justification: "demo page", ...body }); say("The reviewer's answer was recorded. RejoinGuard checks the request again."); b.blur(); await refresh(); }
+    if (o.before_queue) text.append(el("small", ` Last 24 hours: ${o.free_used_24h} without a reviewer, ${o.allowed_24h} allowed by a reviewer.`));
+    const add = (label, cls, body, then) => { const b = el("button", label, cls); b.onclick = async () => { b.disabled = true;
+      try { await call("/api/v1/review/" + o.operation_uid, saved.reviewer, { justification: "demo page", ...body }); say("The reviewer's answer was recorded. RejoinGuard checks the request again."); if (then) await then(); b.blur(); await refresh(); }
       catch (error) { b.disabled = false; say(noAnswer(error) ? AWAY : error.message, "bad"); } }; buttons.append(b); };
-    if (o.reason_code === "REVIEW_REQUIRED") { add("Approve", "", { kind: "CONFIRMATION", satisfied: true }); add("Decline", "plain", { kind: "CONFIRMATION", satisfied: false }); }
+    if (o.before_queue) {
+      add("Allow", "", { kind: "CONFIRMATION", satisfied: true }); add("Decline", "plain", { kind: "CONFIRMATION", satisfied: false });
+      add("Decline and report the laptop", "risk", { kind: "CONFIRMATION", satisfied: false }, () => report(o.client_id));
+    } else if (o.reason_code === "REVIEW_REQUIRED") { add("Approve", "", { kind: "CONFIRMATION", satisfied: true }); add("Decline", "plain", { kind: "CONFIRMATION", satisfied: false }); }
     else if (o.reason_code === "KEY_REVOKED_REVIEW") { add("It was sent before the theft", "", { kind: "CONFIRMATION", satisfied: true }); add("Reject it", "plain", { kind: "CONFIRMATION", satisfied: false }); }
     else add("Close it", "plain", { kind: "CLOSURE" });
     li.append(text, buttons); return li;
@@ -256,7 +267,7 @@ async function setup() {
     saved.laptops[letter] = { name, uids: {} };
     const client = await OfflineClient.open(new IndexedDbStore("rejoinguard-" + name), { tenantId: "t1", applicationId: "access", clientId: name });
     const { token } = await call("/api/v1/admin/clients", saved.admin, { application_id: "access", client_id: name, public_key: await client.publicKey(), grants: [
-      { action: "grant_admin", resource_type: "admin_access", resource_scope: SYSTEM, limits: { users: "field-*" } }, { action: "revoke_admin", resource_type: "admin_access", resource_scope: SYSTEM, limits: { users: "field-*" } },
+      { action: "grant_admin", resource_type: "admin_access", resource_scope: SYSTEM, limits: { users: "field-*", per_day: 3 } }, { action: "revoke_admin", resource_type: "admin_access", resource_scope: SYSTEM, limits: { users: "field-*" } },
       { action: "raise_limit", resource_type: "admin_access", resource_scope: SYSTEM, limits: { max_raise: 5 } }, { action: "redeem", resource_type: "access_code", resource_scope: "CODE-*" }] });
     saved.laptops[letter].token = token;
   }

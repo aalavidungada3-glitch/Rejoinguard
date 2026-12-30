@@ -261,6 +261,33 @@ def test_nothing_is_sent_after_going_offline(context):
     expect(d.row("A", "field-asha")).to_contain_text("Done")
     assert d.problems == []
 
+def test_reviewer_page_shows_held_requests(demo):
+    """The daily limit of 3. PAYROLL has 3 free places, so two are given back in between."""
+    def add(name): demo.ask("A", "grant_admin", name)
+    for n in range(3): add(f"field-{n}"); expect(demo.row("A", f"field-{n}")).to_contain_text("Done")
+    for n in range(2): demo.ask("A", "revoke_admin", f"field-{n}"); expect(demo.admin(f"field-{n}")).to_have_count(0)
+    add("field-four")
+    held = demo.held("field-four")
+    expect(held).to_contain_text("more changes than this laptop may make in a day without a reviewer")
+    expect(held).to_contain_text("3 without a reviewer, 0 allowed by a reviewer")
+    expect(held.get_by_role("button")).to_have_text(["Allow", "Decline", "Decline and report the laptop"])
+    expect(demo.row("A", "field-four")).to_contain_text("Held")
+    demo.ask("B", "grant_admin", "field-other")
+    expect(demo.row("B", "field-other")).to_contain_text("Done")            # laptop B is not held up
+    held.get_by_role("button", name="Allow").click()
+    expect(demo.row("A", "field-four")).to_contain_text("Done")
+    add("field-five")
+    expect(demo.held("field-five")).to_contain_text("3 without a reviewer, 1 allowed by a reviewer")
+    demo.held("field-five").get_by_role("button", name="Decline", exact=True).click()
+    expect(demo.row("A", "field-five")).to_contain_text("the reviewer said no")
+    add("field-six")
+    demo.held("field-six").get_by_role("button", name="Decline and report the laptop").click()
+    expect(demo.message).to_contain_text("Laptop A is locked out")
+    expect(demo.laptop("A").locator(".note")).to_be_visible()
+    expect(demo.row("A", "field-six")).to_contain_text("the reviewer said no")
+    expect(demo.admin("field-six")).to_have_count(0)
+    expect(demo.page.locator("#log")).to_contain_text("HELD_BEFORE_QUEUE")
+
 # ---- things that go wrong in real life
 
 def test_a_laptop_reported_somewhere_else_does_not_freeze_the_page(demo):

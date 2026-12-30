@@ -51,6 +51,9 @@ Scenarios 18 and 19 belong to Phase 2.
 | Stolen laptop stays within its permission | `test_permissions_limit_a_stolen_laptop` |
 | Unfinished work of a stolen laptop | `test_unfinished_work_waits_for_a_reviewer` |
 | Key revoked between decision and commit | `test_revoked_between_decision_and_commit` |
+| Fourth request of a day waits for a reviewer, and blocks nobody else | `test_the_fourth_waits_outside_the_queue` |
+| Requests sent at the same moment cannot pass the daily limit | `test_requests_and_worker_at_the_same_moment` |
+| Waiting for a day does not make requests free | `test_waiting_for_a_day_does_not_make_requests_free` |
 | Key revoked while a commit has no answer | `test_commit_without_an_answer_when_the_key_is_revoked` |
 
 **PRD, Section 12.1:** the formula for the worst case ignores prerequisites, but Scenario 14 expects them to

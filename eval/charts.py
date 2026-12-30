@@ -49,9 +49,9 @@ def save(path, wide, tall, parts, about):
 def attacks(path, rows):
     """A table of squares: how much of each attack got through."""
     names, methods = list(dict.fromkeys(r["attack"] for r in rows)), list(dict.fromkeys(r["method"] for r in rows))
-    left, cell, row, wide = 312, 148, 34, 312 + 148 * 4 + 16
+    left, cell, row, wide = 312, 148, 34, 312 + 148 * len(methods) + 16
     out = [text(16, 30, "Attack requests that took effect, before anybody reviewed them", 17, weight=600),
-           text(16, 52, "Lower is better. Methods 1 and 2 are small models, 3 and 4 are the real middleware.", 13, SOFT)]
+           text(16, 52, "Lower is better. Methods 1 and 2 are small models, the others are the real middleware.", 13, SOFT)]
     for m, method in enumerate(methods):
         for line, words in enumerate([method[:2] + method[2:].split(" + ")[0].split(", ")[0],
                                       method.partition(" + ")[2] and "+ " + method.partition(" + ")[2] or method.partition(", ")[2]]):

@@ -28,12 +28,12 @@ If port 5432 is busy, add the line `DB_PORT=5433` to `.env`. Without Node.js, 2 
 |---|---|
 | The web page | `python -m scripts.make_staff`, then open the link it prints |
 | The same story in the terminal | `python -m scripts.demo` |
-| The attack experiment (about 2 minutes) | `python -m eval.attacks 30` |
+| The attack experiment (about 2 minutes on Linux, half an hour or more with Docker Desktop on Windows) | `python -m eval.attacks 30` |
 | The comparison with escrow and strict order | `python -m eval.run 5000` |
 | The charts | `python -m eval.charts` |
 | Speed on this computer | `python -m eval.speed 1000` |
 | A flood from one device (about 1 minute, needs Docker) | `python -m eval.load` |
-| Only the tests | `python -m pytest --ignore=tests/browser` (expect 445 passed) |
+| Only the tests | `python -m pytest --ignore=tests/browser` (expect 494 passed) |
 | The tests of the web page | See below |
 
 ## Test the web page in browsers
@@ -43,7 +43,7 @@ The page needs Chrome or Edge 137, Firefox 129 or Safari 17, or newer. While Doc
 ```bash
 pip install -r requirements-browser.txt
 playwright install chromium firefox webkit       # WebKit is the engine of Safari
-python -m pytest tests/browser -rs               # 27 tests for each browser
+python -m pytest tests/browser -rs               # 28 tests for each browser
 ```
 
 To use the Chrome and Edge that are already installed, set `BROWSERS=chrome,msedge` first
@@ -73,6 +73,13 @@ See `docs/SAFE_BYPASS.md` for the main research claim and its proof.
 | 2 | `engine/`, `worker.py`, `policies/access.py` | `PERSON_2.md` |
 | 3 | other `policies/`, `adapters/`, `bootstrap.py`, `intake/enroll.py`, `apps/`, `eval/`, other `scripts/` | `PERSON_3.md` |
 | All | `contracts/`, `registry.py`, `db/`, `migrations/`, `deploy/`, project files | this file |
+
+## Daily limit
+
+A permission can have a daily limit, next to its other limits: `{"users": "field-*", "per_day": 3}`. It counts the
+requests of one device with one action on one item in 24 hours. More than that waits for a reviewer, before the queue,
+so other devices are not held up. An allowed request uses up nothing. Without `per_day` there is no limit. The value 3
+fits the demo and is no general advice: choose it from your own normal use.
 
 ## The applications
 

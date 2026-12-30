@@ -6,6 +6,7 @@ from rejoinguard.contracts.ports import PolicyResult, Snapshot
 from rejoinguard.engine.decision import decide
 from rejoinguard.engine.dependencies import check_dependencies
 from rejoinguard.engine.precondition import check_precondition
+from rejoinguard.intake.daily_limit import HOLDS
 from rejoinguard.engine.trust import DECLINED, NEEDS_REVIEW, key_problem
 
 log = logging.getLogger("evaluate")
@@ -34,8 +35,8 @@ def evaluate_one(db, row, pending: list[Envelope], distrusted=False) -> tuple[st
     policy, adapter = registry.lookup(row["application_id"])
     evidence = load_evidence(db, row["operation_uid"])
     snap = adapter.read_snapshot(op.resource_type, op.resource_id)
-    # allowing an operation although its key was revoked does not approve its content
-    about_content = [e for e in evidence if e["reason_ref"] != NEEDS_REVIEW]
+    # allowing an operation although its key was revoked, or over the daily limit, does not approve its content
+    about_content = [e for e in evidence if e["reason_ref"] not in (NEEDS_REVIEW, *HOLDS)]
     try:
         verdict = policy.evaluate(op, snap, pending, [], about_content)
     except Exception:       # a broken rule must not block the item forever, and must never mean PASS

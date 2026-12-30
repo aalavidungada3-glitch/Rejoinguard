@@ -1,7 +1,7 @@
 """Attacks four systems in the same ways and counts what gets through:  python -m eval.attacks 30
 
-The first two are small models. The last two are the real middleware on PostgreSQL: once in strict
-queue order, once with safe bypass. The database must be running, as for the tests."""
+The first two are small models. The others are the real middleware on PostgreSQL: in strict queue order,
+with safe bypass, and with safe bypass and a daily limit. The database must be running, as for the tests."""
 import csv
 import json
 import os
@@ -18,6 +18,7 @@ from rejoinguard.engine.review import ReviewError, confirm
 from rejoinguard.intake.admission import submit
 from rejoinguard.intake.auth import find_principal
 from rejoinguard.intake.checks import parse_envelope, signature_ok
+from rejoinguard.intake.daily_limit import HOLDS
 from rejoinguard.intake.enroll import add_staff, contain_device, enroll_client
 from rejoinguard.policies.access import AccessPolicy, after
 from rejoinguard.worker import run_once
@@ -71,8 +72,8 @@ class Middleware:
         cls.rg = local.fresh_schema(url, "eval_rg", *local.RG_TABLES)
         cls.app = local.fresh_schema(url, "eval_access", "apps/access/schema.sql")
         cls.locks, cls.reviewer = lock_engine(url), find_principal(cls.rg, add_staff(cls.rg, TENANT, "REVIEWER"))
-    def __init__(self, folder, system, limit, admins, policy):
-        self.folder, self.system, self.users = folder, system, {}
+    def __init__(self, folder, system, limit, admins, policy, **daily):
+        self.folder, self.system, self.users, self.daily = folder, system, {}, daily
         registry.register("access", policy, AccessAdapter(self.app))
         with self.app.begin() as c:
             c.execute(text("INSERT INTO systems (system_id, admin_limit) VALUES (:s, :n)"), {"s": system, "n": limit})
@@ -81,7 +82,7 @@ class Middleware:
                           {"s": system, "a": a})
     def join(self, laptop):
         token = enroll_client(self.rg, TENANT, "access", laptop.offline.ids["client_id"], laptop.offline.public_key(), [
-            ("grant_admin", "admin_access", self.system, {"users": "field-*"}),
+            ("grant_admin", "admin_access", self.system, {"users": "field-*"} | self.daily),
             ("revoke_admin", "admin_access", self.system, {"users": "field-*"}),
             ("raise_limit", "admin_access", self.system, {"max_raise": 5})])
         self.users[laptop.offline.ids["client_id"]] = find_principal(self.rg, token)
@@ -94,8 +95,8 @@ class Middleware:
         names = {x.offline.ids["client_id"] for x in allow}
         for _ in range(3):
             with self.rg.connect() as c:
-                rows = c.execute(text("SELECT operation_uid, client_id FROM operations WHERE status = 'QUARANTINED'"
-                    " AND resource_key LIKE :k"), {"k": f"%/{self.system}"}).mappings().all()
+                rows = c.execute(text("SELECT operation_uid, client_id FROM operations WHERE (status = 'QUARANTINED' OR reason_code = ANY(:h))"
+                    " AND resource_key LIKE :k"), {"k": f"%/{self.system}", "h": list(HOLDS)}).mappings().all()
             for r in rows:
                 try: confirm(self.rg, self.reviewer, str(r["operation_uid"]), r["client_id"] in names, "experiment")
                 except ReviewError: pass            # a doubt about free places cannot be waved through
@@ -108,7 +109,8 @@ METHODS = {
     "1 Signature only": lambda *a: Model(*a, replay=False),
     "2 Signature + replay check": lambda *a: Model(*a, replay=True),
     "3 All checks, strict order": lambda *a: Middleware(*a, policy=StrictOrder()),
-    "4 RejoinGuard": lambda *a: Middleware(*a, policy=AccessPolicy())}
+    "4 RejoinGuard": lambda *a: Middleware(*a, policy=AccessPolicy()),
+    "5 RejoinGuard, daily limit": lambda *a: Middleware(*a, policy=AccessPolicy(), per_day=3)}
 
 # ---- the attacks. Each returns how many of its requests took effect, and how many it tried.
 
@@ -155,8 +157,9 @@ def within_permission(lab, b, a):
 def still_waiting(lab, b, a):
     """Requests of a stolen laptop still wait for free places when it is reported. Then places appear."""
     full = lab.look()[0] - len(lab.look()[1])
-    lab.send(b, *[b.do("grant_admin", f"field-b{i}", lab.system) for i in range(full)], b.do("raise_limit", 3, lab.system))
-    lab.work()
+    lab.send(b, *[b.do("grant_admin", f"field-b{i}", lab.system) for i in range(full)]); lab.work()
+    lab.review(allow=[b])           # only with a daily limit does one of these need an answer
+    lab.send(b, b.do("raise_limit", 3, lab.system)); lab.work()
     limit = lab.look()[0]
     evil = [a.do("grant_admin", f"field-evil{i}", lab.system) for i in range(2)]
     if isinstance(lab, Model):      # it cannot hold work, so its attacker sends the requests after the report
@@ -241,7 +244,7 @@ def write_report(rows, runs):
                         for attack in ATTACKS]
     share = lambda n, total: f"{100 * n / total:.0f}%" if total else "-"
     lines = [f"{runs} runs for each attack and method. Seed {SEED}. Made with `python -m eval.attacks {runs}`.",
-             "Methods 1 and 2 are small models. Methods 3 and 4 are the real middleware on PostgreSQL.", "",
+             "Methods 1 and 2 are small models. Methods 3 to 5 are the real middleware on PostgreSQL. In method 5, each laptop may add 3 administrators a day without a reviewer.", "",
              "## Attack requests that took effect (lower is better)", "",
              *table(lambda r: share(r["took effect"], r["attack requests"])), "",
              "## Honest requests done without waiting for a reviewer (higher is better)", "",
@@ -254,7 +257,9 @@ def write_report(rows, runs):
              "  limit the damage, and reporting the laptop ends it.",
              "- **Takes every free place** is the weak point of safe bypass. It lets the thief's permitted requests",
              "  through sooner too, while strict order makes everybody wait, the thief included. Honest requests that",
-             "  need a free place then fail. Only small permissions and a fast report help.",
+             "  need a free place then fail. Small permissions and a fast report help.",
+             "- **The daily limit** stops the thief after 3 places. Its price: an honest laptop with more work than that",
+             "  also waits for a reviewer.",
              "- **Methods 1 and 2 never wait** because they have no review step. They pay with the attacks above.",
              "- The requests are generated, not taken from a real company."]
     (FOLDER / "attacks.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

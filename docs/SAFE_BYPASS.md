@@ -37,6 +37,13 @@ One detail for careful readers: the time limit of a held request runs only while
 goes first, the held request can get more time, so a different D may happen. The claim compares both orders for the
 **same** D. It does not say that the time limit ends at the same moment.
 
+Requests over the daily limit wait **before** the queue (`intake/daily_limit.py`). They are not in Q and do not enter
+the proof. When a reviewer allows one, it joins at the end like a new request. Two things follow:
+
+- The guarantee is about queue order, the order in which requests get a place. It is not about the order in which
+  they arrive.
+- An honest request that is held can lose the last free place to a later one.
+
 ## How the policies decide it
 
 - **Admin access** (`policies/access.py`): up to 8 requests ahead, every D is tried, so the rule above is

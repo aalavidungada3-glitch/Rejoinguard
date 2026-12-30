@@ -57,13 +57,13 @@ class Device:
         return self.offline.sync(self.send)[0]["operation_uid"]
 
 class Laptop(Device):
-    def __init__(self):
+    def __init__(self, **limit):
         super().__init__("access", [
-            ("grant_admin", "admin_access", system, {"users": "field-*"}), ("revoke_admin", "admin_access", system, {"users": "field-*"}),
+            ("grant_admin", "admin_access", "SERVER-*", {"users": "field-*"} | limit), ("revoke_admin", "admin_access", system, {"users": "field-*"}),
             ("raise_limit", "admin_access", system, {"max_raise": 5}), ("redeem", "access_code", "CODE-*", {})])
 
-    def admin(self, action, value):
-        return self.ask(action, "admin_access", system, {"by": value} if action == "raise_limit" else {"user": value})
+    def admin(self, action, value, where=None):
+        return self.ask(action, "admin_access", where or system, {"by": value} if action == "raise_limit" else {"user": value})
 
 def wait(uid, until=FINAL):
     for _ in range(60):
@@ -134,8 +134,21 @@ for _ in range(2):
 tablet = Device("pharmacy", [("dispense", "medicine_stock", "*", {})])
 print("   pharmacy, YAML file only    :", wait(tablet.ask("dispense", "medicine_stock", f"MED-{run}", {"quantity": 1})))
 
+print("7. A laptop may add 3 administrators a day without a reviewer")
+big = f"SERVER-BIG-{run}"
+prepare("access", "INSERT INTO systems (system_id, admin_limit) VALUES ('SERVER-BIG-' || :n, 9)",
+        "INSERT INTO system_admins (system_id, username, granted_by) VALUES ('SERVER-BIG-' || :n, 'root-admin', 'setup')")
+fast, calm = Laptop(per_day=3), Laptop(per_day=3)
+for n in range(3): print(f"   request {n + 1}                   :", wait(fast.admin("grant_admin", f"field-{n}", big)))
+fourth = fast.admin("grant_admin", "field-3", big)
+print("   request 4                   :", wait(fourth, STOP + ("WAITING_DEPENDENCY",)))
+print("   another laptop              :", wait(calm.admin("grant_admin", "field-calm", big)))
+review(fourth, True, "a new team starts today")
+print("   request 4 after the review  :", wait(fourth))
+
 EXPECTED = ("BUFFERED_GAP COMMITTED COMMITTED QUARANTINED COMMITTED COMMITTED REJECTED SIG_INVALID IDEMPOTENCY_CONFLICT "
-            "COMMITTED REJECTED 401 QUARANTINED REJECTED QUARANTINED COMMITTED COMMITTED COMMITTED REJECTED COMMITTED").split()
+            "COMMITTED REJECTED 401 QUARANTINED REJECTED QUARANTINED COMMITTED COMMITTED COMMITTED REJECTED COMMITTED "
+            "COMMITTED COMMITTED COMMITTED WAITING_DEPENDENCY COMMITTED COMMITTED").split()
 print("Everything happened as expected." if SEEN == EXPECTED else f"UNEXPECTED: {SEEN}")
 if "--check" in sys.argv and SEEN != EXPECTED:
     sys.exit(1)

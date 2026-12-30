@@ -16,7 +16,7 @@ from rejoinguard.contracts.canonical import MAX_OPERATION
 from rejoinguard.db.audit import audit
 from rejoinguard.db.engine import connect
 from rejoinguard.engine import review
-from rejoinguard.intake import epochs
+from rejoinguard.intake import daily_limit, epochs
 from rejoinguard.intake.admission import submit
 from rejoinguard.intake.auth import find_principal
 from rejoinguard.intake.enroll import (
@@ -154,7 +154,21 @@ def quarantine(user: dict = Depends(current_user)):
             WHERE o.tenant_id = :t AND o.status = 'QUARANTINED'
             ORDER BY q.blocking_since NULLS LAST, q.created_at LIMIT 200"""),
             {"t": user["tenant_id"]}).mappings().all()
-    return {"operations": [dict(r) | {"operation_uid": str(r["operation_uid"])} for r in rows]}
+        # the oldest of each device and item come first, so one device cannot push the others off the list
+        held = c.execute(text("""
+            SELECT operation_uid, client_id, action, resource_id, payload, reason_code, resource_key FROM (
+              SELECT operation_uid, client_id, envelope ->> 'action' AS action, envelope ->> 'resource_id' AS resource_id,
+                envelope -> 'payload' AS payload, reason_code, resource_key, chain_verified_at,
+                row_number() OVER (PARTITION BY client_id, resource_key ORDER BY epoch, sequence) AS place
+              FROM operations WHERE tenant_id = :t AND status = 'WAITING_DEPENDENCY' AND reason_code = ANY(:holds)) x
+            ORDER BY place, chain_verified_at LIMIT 200"""),
+            {"t": user["tenant_id"], "holds": list(daily_limit.HOLDS)}).mappings().all()
+        line = lambda r: (r["client_id"], r["resource_key"], r["action"])
+        used = {x: daily_limit.usage(c, user["tenant_id"], *x) for x in {line(r) for r in held}}
+    quarantined = [dict(r) | {"operation_uid": str(r["operation_uid"]), "before_queue": False} for r in rows]
+    before = [{k: v for k, v in r.items() if k != "resource_key"} | {"operation_uid": str(r["operation_uid"]), "blocking": False,
+        "before_queue": True, "free_used_24h": used[line(r)].committed, "allowed_24h": used[line(r)].allowed} for r in held]
+    return {"operations": quarantined + before}
 
 class ReviewRequest(BaseModel):
     kind: Literal["CONFIRMATION", "CLOSURE"]
@@ -175,11 +189,15 @@ def add_review(uid: UUID, body: ReviewRequest, user: dict = Depends(current_user
 
 # ---- administrators
 
+def usable_limits(limits: dict) -> dict:
+    daily_limit.strictest([limits])
+    return limits
+
 class Grant(BaseModel):
     action: Text
     resource_type: Text
     resource_scope: Text
-    limits: Annotated[dict, AfterValidator(without_nul)] = {}
+    limits: Annotated[dict, AfterValidator(without_nul), AfterValidator(usable_limits)] = {}
 
     def row(self):
         return (self.action, self.resource_type, self.resource_scope, self.limits)
