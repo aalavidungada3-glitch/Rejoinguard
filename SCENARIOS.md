@@ -1,6 +1,6 @@
 # PRD scenarios and their tests
 
-40 of the 42 Phase 1 scenarios are covered. 16 and 31 are covered in part.
+41 of the 42 Phase 1 scenarios are covered. 31 is covered in part.
 Scenarios 18 and 19 belong to Phase 2.
 
 | Scenario | Test |
@@ -13,7 +13,7 @@ Scenarios 18 and 19 belong to Phase 2.
 | 7 to 10, 12 to 14 Stock decisions | `test_prd_scenarios` |
 | 11 Prerequisite rejected | `test_rejected_prerequisite_rejects_the_whole_chain` |
 | 15 Item queue is full | `test_full_queue_defers_without_losing_place` |
-| 16 Flood from one client | **Part:** device, item, tenant and rate limits are tested. No load test |
+| 16 Flood from one client | `test_flood_from_one_client_does_not_stop_another`, `test_one_login_cannot_keep_every_connection_busy`, `tests/test_p1_limits.py`. With the complete system: `eval/load.py`, results in `eval/load.md` |
 | 17 Dependency cycle | `test_cycle_between_two_devices` |
 | 20 Quarantine expires | `test_expired_quarantine_closes_and_unblocks` |
 | 21 Exact retry | `test_admit_then_exact_retry` |

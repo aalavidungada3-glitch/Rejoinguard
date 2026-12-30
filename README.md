@@ -32,7 +32,8 @@ If port 5432 is busy, add the line `DB_PORT=5433` to `.env`. Without Node.js, 2 
 | The comparison with escrow and strict order | `python -m eval.run 5000` |
 | The charts | `python -m eval.charts` |
 | Speed on this computer | `python -m eval.speed 1000` |
-| Only the tests | `python -m pytest --ignore=tests/browser` (expect 432 passed) |
+| A flood from one device (about 1 minute, needs Docker) | `python -m eval.load` |
+| Only the tests | `python -m pytest --ignore=tests/browser` (expect 434 passed) |
 | The tests of the web page | See below |
 
 ## Test the web page in browsers
@@ -90,7 +91,7 @@ the receipts or the permissions, it says `NOT READY` and names every problem. Th
 
 ## Not built
 
-- Metrics, a Java SDK, and load tests over a real network
+- Metrics, a Java SDK, and load tests over a real network (`eval/load.py` runs on one computer)
 - An operation can touch one item only
 - See "What is not covered" in `docs/SECURITY.md`
 

@@ -1,8 +1,33 @@
 import os
+from collections import Counter
 from sqlalchemy import text
 
 MAX_BODY = 1_000_000                                            # bytes in one request
 PER_MINUTE = int(os.environ.get("REQUESTS_PER_MINUTE", "3000"))  # each operation in a sync counts as one
+AT_ONCE = 6             # open requests of one login
+
+class OpenLimit:
+    """Refuses more open requests of one login, before they take a thread or a database connection.
+    Without it, a flood from one device makes the API slow for everyone. Counts in this process only."""
+
+    def __init__(self, app):
+        self.app, self.open = app, Counter()
+
+    async def __call__(self, scope, receive, send):
+        login = dict(scope["headers"]).get(b"authorization") if scope["type"] == "http" else None
+        if login is None:
+            return await self.app(scope, receive, send)
+        if self.open[login] >= AT_ONCE:
+            # read and forget the rest, or the connection would break instead of giving the answer
+            while (m := await receive())["type"] == "http.request" and m.get("more_body"): pass
+            await send({"type": "http.response.start", "status": 429,
+                        "headers": [(b"content-type", b"application/json"), (b"retry-after", b"1")]})
+            return await send({"type": "http.response.body", "body": b'{"detail":"too many requests at the same time"}'})
+        self.open[login] += 1
+        try: await self.app(scope, receive, send)
+        finally:
+            self.open[login] -= 1
+            if not self.open[login]: del self.open[login]
 
 class BodyLimit:
     """Refuses large requests while they arrive, before they fill the memory."""

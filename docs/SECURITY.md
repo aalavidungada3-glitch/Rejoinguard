@@ -28,7 +28,7 @@ RejoinGuard's own server, its database, the reviewers and the administrators are
 | Same one-time code twice | One queue for each code | Only the first works | `test_two_laptops_use_the_same_code` |
 | Held requests that block others | Safe bypass, 3 undecided requests per device and system | Provably safe work continues | attack `Stolen laptop: blocks the queue` |
 | Stolen laptop, after the report | `contain`: login stopped, keys revoked, unfinished work held | Nothing more starts to commit without a reviewer | `tests/test_stolen_device.py` |
-| Flooding | Limits on size, rate, queue, device and tenant | Refused or waits | `tests/test_p1_limits.py` |
+| Flooding | Limits on size, rate, open requests, queue, device and tenant | Refused or waits | `tests/test_p1_limits.py`, `tests/test_load.py`, `eval/load.md` |
 | Another tenant's data | Every query is limited to the tenant | Looks like missing data | `test_other_tenants_and_missing_ids_look_the_same` |
 | Changing the log | Database trigger | Refused | `test_history_cannot_be_changed` |
 

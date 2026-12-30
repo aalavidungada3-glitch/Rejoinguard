@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from rejoinguard import registry
 from rejoinguard.api import limits
-from rejoinguard.api.limits import BodyLimit
+from rejoinguard.api.limits import BodyLimit, OpenLimit
 from rejoinguard.bootstrap import register_apps
 from rejoinguard.contracts.canonical import MAX_OPERATION
 from rejoinguard.db.audit import audit
@@ -33,6 +33,7 @@ NO_STORE = {"Cache-Control": "no-store"}        # after an update, the browser m
 
 app = FastAPI(title="RejoinGuard", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(BodyLimit)
+app.add_middleware(OpenLimit)           # the last one added runs first
 
 @lru_cache
 def get_db():
