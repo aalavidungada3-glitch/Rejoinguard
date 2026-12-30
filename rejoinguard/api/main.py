@@ -4,12 +4,12 @@ from functools import lru_cache
 from typing import Annotated, Literal
 from uuid import UUID
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from rejoinguard import registry
-from rejoinguard.api import limits
+from rejoinguard.api import limits, metrics
 from rejoinguard.api.limits import BodyLimit, OpenLimit
 from rejoinguard.bootstrap import register_apps
 from rejoinguard.contracts.canonical import MAX_OPERATION
@@ -103,7 +103,7 @@ def ready():
 def sync(body: SyncRequest, user: dict = Depends(current_user)):
     need(user, "CLIENT")
     spend(user, len(body.operations))
-    return {"results": [submit(get_db(), user, raw) for raw in body.operations]}
+    return {"results": [metrics.measured(user["tenant_id"], lambda: submit(get_db(), user, raw)) for raw in body.operations]}
 
 @app.get("/api/v1/operations/{uid}")
 def status(uid: UUID, user: dict = Depends(current_user)):
@@ -237,6 +237,12 @@ def audit_log(user: dict = Depends(current_user)):
             FROM audit_logs a LEFT JOIN principals p ON CAST(p.principal_id AS text) = a.actor
             WHERE a.tenant_id = :t ORDER BY a.id DESC LIMIT 100"""), {"t": user["tenant_id"]}).mappings().all()
     return {"events": [dict(r) | {"created_at": r["created_at"].isoformat(timespec="milliseconds")} for r in rows]}
+
+@app.get("/api/v1/admin/metrics")
+def metrics_report(user: dict = Depends(current_user)):
+    """For Prometheus: counts of accepted, refused and held requests, and how long they take."""
+    need(user, "ADMIN")
+    return PlainTextResponse(metrics.report(get_db(), user["tenant_id"]), media_type="text/plain; version=0.0.4", headers=NO_STORE)
 
 @app.post("/api/v1/admin/clients/{client_id}/token")
 def new_client_token(client_id: Text, user: dict = Depends(current_user)):

@@ -22,7 +22,7 @@ python -m scripts.verify --demo      # runs all tests and the complete system, w
 ```
 
 Delete the old `.env` and the old data, as shown. This version adds a database and two passwords.
-If port 5432 is busy, add the line `DB_PORT=5433` to `.env`. Without Node.js, 2 tests are skipped.
+If port 5432 is busy, add the line `DB_PORT=5433` to `.env`. Without Node.js, 2 tests are skipped, and without a JDK (17 or newer), 4.
 
 | To see | Run |
 |---|---|
@@ -33,7 +33,7 @@ If port 5432 is busy, add the line `DB_PORT=5433` to `.env`. Without Node.js, 2 
 | The charts | `python -m eval.charts` |
 | Speed on this computer | `python -m eval.speed 1000` |
 | A flood from one device (about 1 minute, needs Docker) | `python -m eval.load` |
-| Only the tests | `python -m pytest --ignore=tests/browser` (expect 434 passed) |
+| Only the tests | `python -m pytest --ignore=tests/browser` (expect 445 passed) |
 | The tests of the web page | See below |
 
 ## Test the web page in browsers
@@ -91,9 +91,34 @@ the receipts or the permissions, it says `NOT READY` and names every problem. Th
 
 ## Not built
 
-- Metrics, a Java SDK, and load tests over a real network (`eval/load.py` runs on one computer)
+- Load tests over a real network (`eval/load.py` runs on one computer)
 - An operation can touch one item only
 - See "What is not covered" in `docs/SECURITY.md`
+
+## Metrics
+
+`GET /api/v1/admin/metrics` with an administrator token gives numbers in the text format of Prometheus, for that tenant only:
+
+| Name | Meaning |
+|---|---|
+| `rejoinguard_answers_total` | Answers by result (`accepted`, `held`, `refused`, `later`) and reason, since the API started |
+| `rejoinguard_answer_seconds` | How long it took to check and save one request |
+| `rejoinguard_operations` | Stored requests by status and reason |
+| `rejoinguard_oldest_held_seconds` | Age of the oldest request that still waits |
+| `rejoinguard_decided_24h`, `rejoinguard_decision_seconds_24h` | Requests decided in the last 24 hours, and the time from arrival to the final result |
+
+Requests refused with 429 are not counted. A token made by `make_staff` ends after some hours, so a monitoring
+system needs its own.
+
+## SDKs
+
+| Language | Folder | Needs | Keeps its data in |
+|---|---|---|---|
+| Python | `sdk/python` | `cryptography` | SQLite, with an encrypted key |
+| TypeScript | `sdk/typescript` | Nothing | The browser's IndexedDB |
+| Java 17 | `sdk/java` | Nothing | One encrypted file (`FileStore`) |
+
+All three make the same bytes and signatures. `tests/vectors/signing.json` holds the shared examples.
 
 ## Backups
 
