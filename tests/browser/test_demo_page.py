@@ -6,10 +6,16 @@
     python -m pytest tests/browser
 
 BROWSERS=chrome,msedge uses the browsers that are already on this computer. A browser that is not
-installed is skipped. The tests reset the PAYROLL system and the one-time codes."""
+installed is skipped. The tests reset the PAYROLL system and the one-time codes.
+
+On Windows, WebKit runs in Docker: Playwright's WebKit for Windows has no Ed25519, but Safari and WebKit on
+Linux do. The first run downloads the image (3.5 GB on disk)."""
+import importlib.metadata
 import json
 import os
 import re
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -38,9 +44,34 @@ pytestmark = pytest.mark.skipif(not running(), reason=f"the system is not runnin
 def play():
     with playwright.sync_playwright() as p: yield p
 
+def docker(*args):
+    r = subprocess.run(["docker", *args], capture_output=True, text=True, encoding="utf-8", timeout=900)
+    assert r.returncode == 0, f"docker {args[0]}: {r.stderr}"
+    return r.stdout.strip()
+
+@pytest.fixture(scope="module")
+def linux_webkit(play):
+    """WebKit in a container. "<loopback>" lets it reach localhost on this computer, so the page has its usual address."""
+    version = importlib.metadata.version("playwright")
+    box = docker("run", "--rm", "-d", "--init", "--ipc=host", "-p", "127.0.0.1::3000", f"mcr.microsoft.com/playwright:v{version}-noble",
+                 "npx", "-y", f"playwright@{version}", "run-server", "--port", "3000", "--host", "0.0.0.0")
+    try:
+        address = docker("port", box, "3000").splitlines()[0]
+        for left in range(60, -1, -1):          # the server needs a few seconds to start
+            try: b = play.webkit.connect(f"ws://{address}/", expose_network="<loopback>", timeout=10000); break
+            except Error:
+                if left == 0: raise
+                time.sleep(1)
+        yield b
+        b.close()
+    finally: docker("stop", "-t", "2", box)
+
 @pytest.fixture(scope="module", params=BROWSERS)
 def browser(play, request):
     name = request.param
+    if name == "webkit" and sys.platform == "win32":
+        yield request.getfixturevalue("linux_webkit")
+        return
     try: b = play.chromium.launch(channel=name) if name in ("chrome", "msedge") else getattr(play, name).launch()
     except Error as e: pytest.skip(f"{name} is not available: {str(e).splitlines()[0]}")
     yield b

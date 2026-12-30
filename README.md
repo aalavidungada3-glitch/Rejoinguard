@@ -47,7 +47,8 @@ python -m pytest tests/browser -rs               # 26 tests for each browser
 
 To use the Chrome and Edge that are already installed, set `BROWSERS=chrome,msedge` first
 (PowerShell: `$env:BROWSERS="chrome,msedge"`). These tests reset PAYROLL and the one-time codes.
-GitHub Actions runs all three engines after every push.
+On Windows, the tests run WebKit in Docker, because Playwright's WebKit for Windows cannot make Ed25519 keys.
+The first run downloads its image (3.5 GB on disk). GitHub Actions runs all three engines after every push.
 
 ## Show it in five minutes
 
