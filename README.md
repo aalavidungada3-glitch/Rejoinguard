@@ -43,7 +43,7 @@ The page needs Chrome or Edge 137, Firefox 129 or Safari 17, or newer. While Doc
 ```bash
 pip install -r requirements-browser.txt
 playwright install chromium firefox webkit       # WebKit is the engine of Safari
-python -m pytest tests/browser -rs               # 26 tests for each browser
+python -m pytest tests/browser -rs               # 27 tests for each browser
 ```
 
 To use the Chrome and Edge that are already installed, set `BROWSERS=chrome,msedge` first

@@ -239,6 +239,28 @@ def test_server_away_and_back(demo):
     expect(demo.row("A", "field-asha")).to_contain_text("Done", timeout=10000)
     expect(demo.message).not_to_contain_text("cannot be reached")           # the warning must go away again
 
+def test_nothing_is_sent_after_going_offline(context):
+    """An update that began while the laptop was online must not send work that was made after going offline."""
+    def slow_reading(route):
+        answer, start = route.fetch(), "async unsent() {"
+        code = answer.text()
+        assert code.count(start) == 1
+        route.fulfill(response=answer, body=code.replace(start, start + """
+            if (window.hold && this.ids.clientId.startsWith("laptop-a-")) { window.reading = true; await window.hold; }"""))
+    context.route("**/demo/sdk.js", slow_reading)
+    d = Demo(context)
+    d.page.evaluate("() => { window.hold = new Promise(go => { window.release = () => { window.hold = null; go(); }; }); }")
+    d.page.wait_for_function("window.reading")
+    d.press("A", "Online")
+    d.ask("A", "grant_admin", "field-asha")
+    d.page.evaluate("window.release()")
+    expect(d.row("A", "field-asha")).to_contain_text("Saved on the laptop")
+    d.page.wait_for_timeout(2500)
+    expect(d.row("A", "field-asha")).to_contain_text("Saved on the laptop")
+    d.press("A", "Offline")
+    expect(d.row("A", "field-asha")).to_contain_text("Done")
+    assert d.problems == []
+
 # ---- things that go wrong in real life
 
 def test_a_laptop_reported_somewhere_else_does_not_freeze_the_page(demo):

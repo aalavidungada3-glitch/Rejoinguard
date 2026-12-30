@@ -189,7 +189,9 @@ class Laptop {
   async exchange() {
     if (this.online && !this.info.stolen) {
       const send = httpSender("", this.info.token);
-      await this.client.sync(async bodies => { const results = await send(bodies);
+      await this.client.sync(async bodies => {
+        if (!this.online) return bodies.map(() => ({ stored: false }));       // switched off since the check above: send nothing
+        const results = await send(bodies);
         for (const r of results) if (r.stored) { this.info.uids[r.operation_id] = r.operation_uid; this.status[r.operation_id] = r; } else say(`Laptop ${this.letter}: refused, ${why(r.reason)}.`, "bad");
         keep(); return results; });
     }

@@ -25,6 +25,7 @@ def run(*command, minutes=SHORT):
     # A file, not a pipe: a leftover child that keeps a pipe open would block us even after the limit.
     with tempfile.TemporaryFile() as out:
         p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                             env=os.environ | {"PYTHONIOENCODING": "utf-8"},
                              start_new_session=os.name == "posix")
         note = ""
         try:
@@ -54,6 +55,7 @@ def version(package):
     except meta.PackageNotFoundError: return "MISSING"
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")       # a Windows console cannot show every character
     names = [re.split(r"[\[<>=~ ]", line)[0] for line in Path("requirements.txt").read_text(encoding="utf-8").split("\n")
              if line and not line.startswith("#")]
     packages = {n: version(n) for n in names}
