@@ -1,7 +1,7 @@
 # Each service receives only the passwords that it needs. `python -m scripts.make_env` creates them.
 x-app: &app
   build: .
-  image: rejoinguard
+  image: ${RG_IMAGE:-rejoinguard}
   init: true
   read_only: true
   security_opt: ["no-new-privileges:true"]
