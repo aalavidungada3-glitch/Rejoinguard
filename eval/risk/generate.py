@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import NamedTuple
-from eval.risk.events import Event
+from eval.risk.events import Attack, DataSet, Event
 from rejoinguard.contracts.ports import Snapshot
 from rejoinguard.policies.access import AccessPolicy, after
 
@@ -29,19 +29,6 @@ HABITS = ("fast filling", "one or two a day", "copies the owner", "remove then a
 HOUR, DAY = timedelta(hours=1), timedelta(days=1)
 POLICY = AccessPolicy()
 
-class Attack(NamedTuple):
-    device: str
-    habit: str
-    at: datetime        # the theft. The owner's own requests end here
-
-class DataSet(NamedTuple):
-    start: datetime
-    events: list[Event]
-    devices: dict[str, str]                     # name -> role
-    allowed: dict[str, list[str]]               # name -> the systems it may change
-    systems: dict[str, tuple[int, frozenset]]   # name -> (limit, administrators) at the start
-    attacks: list[Attack]
-
 class Request(NamedTuple):
     at: datetime
     device: str
@@ -49,6 +36,12 @@ class Request(NamedTuple):
     item: str
     subject: str | None
     answer_after: timedelta | None = None       # how long the reviewer needs. Only raise_limit is reviewed
+
+def operation(n, r):
+    """What the policy reads of a signed request. r: a Request or an Event."""
+    payload = {"by": RAISE_BY} if r.action == "raise_limit" else {"user": r.subject}
+    return SimpleNamespace(client_id=r.device, operation_id=str(n), action=r.action, resource_type="admin_access",
+                           payload=payload, declared_dependencies=[], client_precondition_version=None)
 
 class Replay:
     """Plays requests against the application's rules, with the queue and the safe bypass."""
@@ -63,14 +56,12 @@ class Replay:
     def run(self) -> None:
         while self.heap:
             at, _, do = heapq.heappop(self.heap)
+            self.clock = at
             do(at)
 
     def submit(self, at, r: Request, is_attack=False) -> None:
-        payload = {"by": RAISE_BY} if r.action == "raise_limit" else {"user": r.subject}
         row = SimpleNamespace(at=at, request=r, is_attack=is_attack, status="VALIDATED", decided_at=None, evidence=[],
-                              op=SimpleNamespace(client_id=r.device, operation_id=str(len(self.rows)), action=r.action,
-                                                 resource_type="admin_access", payload=payload,
-                                                 declared_dependencies=[], client_precondition_version=None))
+                              op=operation(len(self.rows), r))
         self.rows.append(row)
         self.queue[r.item].append(row)
         if r.answer_after:
@@ -90,15 +81,19 @@ class Replay:
         snap = Snapshot(version=0, state={"limit": limit, "admins": sorted(admins)})
         for i, row in enumerate(queue):
             ahead = [x.op for x in queue[:i]]
-            outcome = POLICY.evaluate(row.op, snap, ahead, [], row.evidence).outcome
+            outcome = self.judge(row, snap, ahead)
             if outcome == "PASS" and (not ahead or POLICY.can_reorder(ahead, row.op, snap) == "SAFE"):
                 self.now[item], row.status = after(limit, admins, row.op), "COMMITTED"
             elif outcome == "FAIL": row.status = "REJECTED"
             else: continue
             row.decided_at = at
             del queue[i]
+            self.ended(row)
             return True
         return False
+
+    def judge(self, row, snap, ahead) -> str: return POLICY.evaluate(row.op, snap, ahead, [], row.evidence).outcome
+    def ended(self, row) -> None: pass      # simulate.py needs to know
 
     def events(self) -> list[Event]:
         return [Event(x.at, x.request.device, x.request.action, x.request.item, x.request.subject, x.status,

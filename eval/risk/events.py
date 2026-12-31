@@ -15,6 +15,19 @@ class Event(NamedTuple):
     is_attack: bool
     decided_at: datetime | None = None      # when it ended. None: at once
 
+class Attack(NamedTuple):
+    device: str
+    habit: str
+    at: datetime        # the theft. The owner's own requests end here
+
+class DataSet(NamedTuple):
+    start: datetime
+    events: list[Event]
+    devices: dict[str, str]                     # name -> role
+    allowed: dict[str, list[str]]               # name -> the systems it may change
+    systems: dict[str, tuple[int, frozenset]]   # name -> (limit, administrators) at the start
+    attacks: list[Attack]
+
 def check(events) -> None:
     """Raises ValueError for a list that would give wrong signals without any other sign."""
     before = None

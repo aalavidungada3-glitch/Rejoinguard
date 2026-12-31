@@ -64,10 +64,13 @@ class History:
         self._move_to(e.at)
         self.device_day[e.device].append(e)
         self.item_day[e.item].append(e)
-        if e.status == "COMMITTED":
-            self.n += 1         # keeps the order of requests that were decided at the same moment
-            heapq.heappush(self.undecided, (e.decided_at or e.at, self.n, e))
-            self._move_to(e.at)
+        if e.status == "COMMITTED": self.commit(e, e.decided_at or e.at)
+
+    def commit(self, e, at) -> None:
+        """For a request that was added with an open status, when it takes effect."""
+        self.n += 1         # keeps the order of requests that were decided at the same moment
+        heapq.heappush(self.undecided, (at, self.n, e))
+        self._move_to(self.now)
 
     def _move_to(self, now) -> None:
         if self.now and now < self.now:
