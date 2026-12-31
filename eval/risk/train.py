@@ -46,8 +46,12 @@ class Forest:
             self.trees.append((left, right, t.feature.tolist(), t.threshold.tolist(),
                                [d + usual_depth(n) for d, n in zip(depth, count)]))
 
+    def risks(self, rows) -> list[float]:
+        """The same as risk() for each row, but fast for many. The only place where scikit-learn's sign is turned."""
+        return (-self.model.score_samples([numbers(r) for r in rows])).tolist()
+
     def risk(self, row) -> float:
-        """From 0 to 1. Higher is more unusual: the only place where scikit-learn's sign is turned."""
+        """From 0 to 1. Higher is more unusual."""
         if row in self.known: return self.known[row]
         x, total = array("f", numbers(row)), 0.0        # scikit-learn compares 32-bit numbers
         for left, right, feature, cut, depth in self.trees:

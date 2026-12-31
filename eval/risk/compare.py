@@ -175,10 +175,14 @@ def report(rows, final) -> str:
             if d[0]: text.append(f"| {t:.0%} | {other} | " + " | ".join(f"{100 * m:+.1f} ({100 * lo:+.1f} to {100 * hi:+.1f})" for m, lo, hi in d) + " |")
     return "\n".join(text) + "\n"
 
+def require_fixed_settings() -> None:
+    """Nobody opens set B or C before this."""
+    if not subprocess.run(["git", "tag", "-l", "risk-settings-fixed"], capture_output=True, text=True).stdout.strip():
+        sys.exit("Fix the settings first: commit them and set the tag risk-settings-fixed.")
+
 def main():
     final = sys.argv[2] if sys.argv[1:2] == ["--final"] else None
-    if final and not subprocess.run(["git", "tag", "-l", "risk-settings-fixed"], capture_output=True, text=True).stdout.strip():
-        sys.exit("Fix the settings first: commit them and set the tag risk-settings-fixed.")
+    if final: require_fixed_settings()
     os.environ.setdefault("OMP_NUM_THREADS", "1")       # one process for each seed is enough work for the computer
     with ProcessPoolExecutor(min(SEEDS, max(1, (os.cpu_count() or 2) // 2))) as pool:
         rows = [r for part in pool.map(one_seed, range(SEEDS), [final] * SEEDS) for r in part]

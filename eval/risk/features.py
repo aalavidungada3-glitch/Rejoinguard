@@ -30,11 +30,24 @@ class Signals(NamedTuple):
 
 SIGNALS = Signals._fields
 
+class LastDay:
+    """Counts requests by a key, over the last 24 hours. Running counts, because a busy LANL server has thousands."""
+    def __init__(self): self.order, self.count = deque(), Counter()
+    def add(self, at, key) -> None:
+        self.order.append((at, key))
+        self.count[key] += 1
+    def until(self, now):
+        while self.order and self.order[0][0] <= now - DAY:
+            key = self.order.popleft()[1]
+            self.count[key] -= 1
+            if not self.count[key]: del self.count[key]
+        return self
+
 class History:
     """Give it the requests in admission order: signals(e) first, then add(e)."""
     def __init__(self):
         self.now, self.n = None, 0
-        self.device_day, self.item_day = defaultdict(deque), defaultdict(deque)     # all requests, 24 hours
+        self.device_day, self.item_day = defaultdict(LastDay), defaultdict(LastDay)   # all requests, 24 hours
         self.past, self.actions = defaultdict(list), defaultdict(Counter)           # committed ones, 28 days
         self.changed, self.names, self.last = set(), set(), {}                      # committed ones, for ever
         self.undecided = []
@@ -47,23 +60,23 @@ class History:
             actions[heapq.heappop(past)[2]] -= 1
         if len(past) < ENOUGH:
             return None
-        mine, here = self._today(self.device_day[e.device]), self._today(self.item_day[e.item])
-        same = sum((x.action, x.item) == (e.action, e.item) for x in mine)
+        mine, here = self.device_day[e.device].until(e.at).count, self.item_day[e.item].until(e.at)
+        same = mine[e.action, e.item]
         days = min(max((e.at - past[0][0]) / DAY, 1), HISTORY / DAY)
         return Signals(
             same_today=same,
             vs_usual=(same + 1) / (actions[e.action] / days + 1),
-            items_today=len({x.item for x in mine} | {e.item}),
+            items_today=len({item for _, item in mine} | {e.item}),
             new_item=int((e.device, e.item) not in self.changed),
             action_share=actions[e.action] / len(past),
             new_name=None if e.subject is None else int(e.subject not in self.names),
             undoes_other=None if e.subject is None else self._undoes_other(e),
-            share_today=(sum(x.device == e.device for x in here) + 1) / (len(here) + 1))
+            share_today=(here.count[e.device] + 1) / (len(here.order) + 1))
 
     def add(self, e) -> None:
         self._move_to(e.at)
-        self.device_day[e.device].append(e)
-        self.item_day[e.item].append(e)
+        self.device_day[e.device].add(e.at, (e.action, e.item))
+        self.item_day[e.item].add(e.at, e.device)
         if e.status == "COMMITTED": self.commit(e, e.decided_at or e.at)
 
     def commit(self, e, at) -> None:
@@ -84,11 +97,6 @@ class History:
             if e.subject is not None:
                 self.names.add(e.subject)
                 self.last[e.item, e.subject] = e
-
-    def _today(self, day):
-        while day and day[0].at <= self.now - DAY:
-            day.popleft()
-        return day
 
     def _undoes_other(self, e) -> int:
         """Another action on the same user, after another device's recent change, takes that change back."""

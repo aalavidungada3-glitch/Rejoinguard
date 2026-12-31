@@ -46,7 +46,7 @@ def test_plain_python_equals_scikit_learn(data):
     pytest.importorskip("sklearn")
     rows = [r for r in table(data.events) if r is not None]
     forest = fit(training_rows(data, table(data.events)), 1)
-    assert [forest.risk(r) for r in rows] == pytest.approx((-forest.model.score_samples([numbers(r) for r in rows])).tolist(), abs=1e-9)
+    assert [forest.risk(r) for r in rows] == pytest.approx(forest.risks(rows), abs=1e-9)
 
 def test_empty_signals_become_zero(): assert numbers((1, None, 2.5)) == [1, 0, 2.5]
 
