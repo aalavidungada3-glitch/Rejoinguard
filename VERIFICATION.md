@@ -1,8 +1,8 @@
 # Verification report
 
-- Date: 2026-12-30 16:57 UTC
+- Date: 2026-12-31 02:48 UTC
 - Computer: Windows-11-10.0.26300-SP0, Python 3.12.7, Node.js v24.11.1
-- Commit: 80a149d
+- Commit: 9d8bb9f
 
 | Check | Result |
 |---|---|
@@ -41,26 +41,19 @@ all installed
 ## Test suite (PostgreSQL)
 
 ```text
-........................................................................ [ 16%]
-........................................................................ [ 32%]
-........................................................................ [ 48%]
-........................................................................ [ 64%]
-........................................................................ [ 80%]
-........................................................................ [ 97%]
-.............                                                            [100%]
-============================== warnings summary ===============================
-.venv\Lib\site-packages\starlette\testclient.py:45
-  C:\Users\punni\Downloads\rejoinguard\.venv\Lib\site-packages\starlette\testclient.py:45: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
-    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-445 passed, 1 warning in 265.20s (0:04:25)
+Run in 5 parts at the same time, each with its own database.
+part1: 65 passed, 1 warning in 117.51s (0:01:57)
+part2: 33 passed in 135.45s (0:02:15)
+part3: 55 passed, 1 warning in 63.04s (0:01:03)
+part4: 103 passed, 1 warning in 174.54s (0:02:54)
+part5: 238 passed, 1 warning in 131.16s (0:02:11)
+Total: 494 passed
 ```
 
 ## Complete system (Docker)
 
 ```text
-1. SERVER-5B0926 may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
+1. SERVER-CE595A may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
    'remove asha' arrives first : BUFFERED_GAP
    'add asha' arrives          : COMMITTED (OK)
    'remove asha' now           : COMMITTED (OK)
@@ -68,8 +61,8 @@ all installed
    laptop a asks for 5 places  : QUARANTINED (REVIEW_REQUIRED)
    laptop b adds ravi          : COMMITTED (OK)
 3. A one-time code is used on two offline laptops
-   device-c7687d               : COMMITTED (OK)
-   device-976408               : REJECTED (CODE_ALREADY_USED)
+   device-1a1162               : COMMITTED (OK)
+   device-cd1ac5               : REJECTED (CODE_ALREADY_USED)
 4. Attacks
    forged request              : SIG_INVALID
    changed request             : IDEMPOTENCY_CONFLICT
@@ -86,13 +79,22 @@ all installed
    booking: the same room      : COMMITTED (OK)
    booking: the same room      : REJECTED (ALREADY_TAKEN)
    pharmacy, YAML file only    : COMMITTED (OK)
+7. A laptop may add 3 administrators a day without a reviewer
+   request 1                   : COMMITTED (OK)
+   request 2                   : COMMITTED (OK)
+   request 3                   : COMMITTED (OK)
+   request 4                   : WAITING_DEPENDENCY (DAILY_LIMIT_REVIEW)
+   another laptop              : COMMITTED (OK)
+   request 4 after the review  : COMMITTED (OK)
 Everything happened as expected.
 ```
 
 ## Web page in browsers (Playwright)
 
 ```text
-........................................................................ [ 88%]
-.........                                                                [100%]
-81 passed in 542.23s (0:09:02)
+Run in 3 parts at the same time, each with its own database.
+chromium: 28 passed in 229.34s (0:03:49)
+firefox: 28 passed in 294.28s (0:04:54)
+webkit: 28 passed in 298.02s (0:04:58)
+Total: 84 passed
 ```
