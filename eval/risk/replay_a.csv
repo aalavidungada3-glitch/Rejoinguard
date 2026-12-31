@@ -1,5 +1,5 @@
 method,seeds,requests,same as simulator,thief,thief done,honest,honest done,answers
-"Plain: limit 3 + vs_usual, before the queue",1,61,61,36,24,25,23,13
-"Plain: limit 3 + vs_usual, in the queue",1,61,61,36,24,25,23,13
-"Limit 3 + forest, before the queue",1,61,61,36,14,25,23,21
-"Limit 3 + forest, in the queue",1,61,61,36,14,25,23,21
+"Plain: limit 3 + vs_usual, before the queue",3,180,180,107,74,73,66,34
+"Plain: limit 3 + vs_usual, in the queue",3,180,180,107,75,73,66,33
+"Limit 3 + forest, before the queue",3,180,180,107,50,73,67,61
+"Limit 3 + forest, in the queue",3,180,180,107,55,73,67,56

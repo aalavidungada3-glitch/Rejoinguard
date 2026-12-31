@@ -15,6 +15,7 @@ import tempfile
 from collections import Counter
 from contextlib import contextmanager
 from datetime import timedelta
+from itertools import count
 from pathlib import Path
 from sqlalchemy import text
 from eval import attacks
@@ -164,7 +165,7 @@ def replay(seeds=1, final=None) -> tuple[dict, list]:
     make = importlib.import_module(final).generate if final else set_a.generate
     offline_client.SCRYPT_COST = 2**10
     Lab.start()
-    totals, different = {}, []
+    totals, different, runs = {}, [], count()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         for seed in range(seeds):
             data = make(seed)
@@ -183,7 +184,7 @@ def replay(seeds=1, final=None) -> tuple[dict, list]:
                         else:
                             method_day = method._replace(marks=lambda e, s, evs=day.events, mk=marks: evs.index(e) in mk)
                         expected = [(r.status, r.asked) for r in play(day, method_day, active=lambda at: True)]
-                        name = f"R{seed}-{len(totals)}-{'b' if method.before_queue else 'q'}-{k}"
+                        name = f"R{next(runs)}"       # a new system for each run
                         found = real_run(Path(folder), name, day, method_day, marks)
                         t = totals.setdefault(kind, Counter())
                         for e, (status, asked), (want, want_asked) in zip(day.events, found, expected):
