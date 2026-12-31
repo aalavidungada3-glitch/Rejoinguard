@@ -1,10 +1,14 @@
-"""Runs attacks of set A through the real middleware on PostgreSQL:  python -m eval.risk.replay 1
+"""Runs attacks through the real middleware on PostgreSQL:  python -m eval.risk.replay 1
+For set B, after the tag:  python -m eval.risk.replay 1 --final path.of.its.module
+The number says how many seeds. The result goes to replay_a.csv or replay_b.csv, only if every run kept the rules.
 
 For each attack: the system that the thief changed first, and all requests for it on that day. The middleware's files
 do not change. While this runs, find_place is replaced from outside, so that a marked request waits as RISK_REVIEW.
 The marks come from the simulator, because the database does not have the 28 days before. The real daily limit counts by
 itself. The result is compared with the simulator, and with strict queue order (target G5 of the PRD)."""
+import csv
 import heapq
+import importlib
 import json
 import sys
 import tempfile
@@ -15,7 +19,7 @@ from pathlib import Path
 from sqlalchemy import text
 from eval import attacks
 from eval.risk import compare, generate as set_a
-from eval.risk.events import DataSet
+from eval.risk.events import DataSet, check_set
 from eval.risk.features import DAY
 from eval.risk.generate import RAISE_BY
 from eval.risk.simulate import Method, play, review_time
@@ -155,13 +159,16 @@ def same_as_strict_order(lab, start, rows, declined) -> None:
     assert state == (limit, admins), "not the final state of strict queue order"
     assert {i for _, i in done} == {r["operation_id"] for r in queue if r["status"] == "COMMITTED"}, "other requests took effect"
 
-def main(seeds=1):
+def replay(seeds=1, final=None) -> tuple[dict, list]:
+    """final: the module of set B. The forest and the thresholds always come from set A."""
+    make = importlib.import_module(final).generate if final else set_a.generate
     offline_client.SCRYPT_COST = 2**10
     Lab.start()
     totals, different = {}, []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         for seed in range(seeds):
-            data = set_a.generate(seed)
+            data = make(seed)
+            check_set(data, make(seed, attacks=False))
             forest, normal = compare.trained(seed)
             equal = {m.name: m for m in compare.equal_methods(normal, seed, forest)[compare.MAIN]}
             for m in (equal[compare.USUAL], equal[compare.FOREST]):
@@ -186,12 +193,22 @@ def main(seeds=1):
                             t["asked"] += asked
                             t["same as simulator"] += status == want
                             if (status == "COMMITTED") != (want == "COMMITTED") or asked != want_asked: different.append((name, attack.habit, e.device, e.action, (status, asked), (want, want_asked)))
+    return totals, different
+
+def main(seeds=1, final=None):
+    if final: compare.require_fixed_settings()
+    totals, different = replay(seeds, final)
     print(f"{'':50}{'thief: with effect':>20}{'honest: done':>16}{'answers':>9}{'same status as simulator':>26}")
     for kind, t in totals.items():
         n = t["thief"] + t["honest"]
         print(f"{kind:50}{t['thief done']:>12} of {t['thief']:<4}{t['honest done']:>9} of {t['honest']:<4}{t['asked']:>8}{t['same as simulator']:>19} of {n}")
     print("Every run: application rule kept, and the same result as strict queue order.")
     for d in different: print("different:", *d)
+    with open(compare.FOLDER / f"replay_{'b' if final else 'a'}.csv", "w", newline="", encoding="utf-8") as f:
+        out = csv.writer(f, lineterminator="\n")
+        out.writerow(["method", "seeds", "requests", "same as simulator", "thief", "thief done", "honest", "honest done", "answers"])
+        for kind, t in totals.items():
+            out.writerow([kind, seeds, t["thief"] + t["honest"], t["same as simulator"], t["thief"], t["thief done"], t["honest"], t["honest done"], t["asked"]])
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
+    main(int(sys.argv[1]) if len(sys.argv) > 1 else 1, sys.argv[3] if sys.argv[2:3] == ["--final"] else None)

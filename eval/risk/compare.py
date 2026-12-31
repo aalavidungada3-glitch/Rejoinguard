@@ -17,6 +17,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import NamedTuple
 from eval.risk import generate as set_a
+from eval.risk.events import check_set
 from eval.risk.features import DAY
 from eval.risk.simulate import Method, play
 from eval.risk.train import fit, late, mix, parts, threshold, training_rows
@@ -131,6 +132,7 @@ def one_seed(seed, final=None) -> list[dict]:
     if final:
         make = importlib.import_module(final).generate
         data, normal, devices = make(seed), make(seed, attacks=False), None
+        check_set(data, normal)
     else:
         data, devices = set_a.generate(seed), parts(normal.devices)[2]
     chosen, days = attacked(data), normal_days(normal, devices or normal.devices)
