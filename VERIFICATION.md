@@ -1,8 +1,8 @@
 # Verification report
 
-- Date: 2027-01-02 04:22 UTC
+- Date: 2027-01-02 12:41 UTC
 - Computer: Windows-11-10.0.26300-SP0, Python 3.12.7, Node.js v24.11.1
-- Commit: 4ac6fcf
+- Commit: b5caeb3
 
 | Check | Result |
 |---|---|
@@ -53,7 +53,7 @@ p1:
     _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-297 passed, 1 warning in 285.25s (0:04:45)
+297 passed, 1 warning in 248.05s (0:04:08)
 p2:
 ........................................................................ [ 17%]
 ........................................................................ [ 35%]
@@ -67,14 +67,14 @@ p2:
     _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-410 passed, 1 warning in 300.34s (0:05:00)
+410 passed, 1 warning in 290.31s (0:04:50)
 Total: 707 passed
 ```
 
 ## Complete system (Docker)
 
 ```text
-1. SERVER-C6D80A may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
+1. SERVER-07B1A4 may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
    'remove asha' arrives first : BUFFERED_GAP
    'add asha' arrives          : COMMITTED (OK)
    'remove asha' now           : COMMITTED (OK)
@@ -82,8 +82,8 @@ Total: 707 passed
    laptop a asks for 5 places  : QUARANTINED (REVIEW_REQUIRED)
    laptop b adds ravi          : COMMITTED (OK)
 3. A one-time code is used on two offline laptops
-   device-c1f3b5               : COMMITTED (OK)
-   device-3f3bfd               : REJECTED (CODE_ALREADY_USED)
+   device-780029               : COMMITTED (OK)
+   device-739b9a               : REJECTED (CODE_ALREADY_USED)
 4. Attacks
    forged request              : SIG_INVALID
    changed request             : IDEMPOTENCY_CONFLICT
@@ -115,5 +115,5 @@ Everything happened as expected.
 ```text
 ........................................................................ [ 82%]
 ...............                                                          [100%]
-87 passed in 617.28s (0:10:17)
+87 passed in 713.42s (0:11:53)
 ```
