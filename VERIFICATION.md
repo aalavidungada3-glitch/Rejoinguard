@@ -1,8 +1,8 @@
 # Verification report
 
-- Date: 2026-12-31 02:48 UTC
+- Date: 2027-01-02 04:05 UTC
 - Computer: Windows-11-10.0.26300-SP0, Python 3.12.7, Node.js v24.11.1
-- Commit: 9d8bb9f
+- Commit: 530ad26
 
 | Check | Result |
 |---|---|
@@ -41,19 +41,29 @@ all installed
 ## Test suite (PostgreSQL)
 
 ```text
-Run in 5 parts at the same time, each with its own database.
-part1: 65 passed, 1 warning in 117.51s (0:01:57)
-part2: 33 passed in 135.45s (0:02:15)
-part3: 55 passed, 1 warning in 63.04s (0:01:03)
-part4: 103 passed, 1 warning in 174.54s (0:02:54)
-part5: 238 passed, 1 warning in 131.16s (0:02:11)
-Total: 494 passed
+........................................................................ [ 11%]
+........................................................................ [ 22%]
+........................................................................ [ 33%]
+........................................................................ [ 44%]
+........................................................................ [ 55%]
+........................................................................ [ 66%]
+........................................................................ [ 77%]
+........................................................................ [ 88%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:45
+  C:\Users\punni\Downloads\rejoinguard-ml\.venv\Lib\site-packages\starlette\testclient.py:45: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+651 passed, 1 warning in 653.07s (0:10:53)
 ```
 
 ## Complete system (Docker)
 
 ```text
-1. SERVER-CE595A may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
+1. SERVER-C47B77 may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
    'remove asha' arrives first : BUFFERED_GAP
    'add asha' arrives          : COMMITTED (OK)
    'remove asha' now           : COMMITTED (OK)
@@ -61,8 +71,8 @@ Total: 494 passed
    laptop a asks for 5 places  : QUARANTINED (REVIEW_REQUIRED)
    laptop b adds ravi          : COMMITTED (OK)
 3. A one-time code is used on two offline laptops
-   device-1a1162               : COMMITTED (OK)
-   device-cd1ac5               : REJECTED (CODE_ALREADY_USED)
+   device-eb03f6               : COMMITTED (OK)
+   device-6a2fe9               : REJECTED (CODE_ALREADY_USED)
 4. Attacks
    forged request              : SIG_INVALID
    changed request             : IDEMPOTENCY_CONFLICT
@@ -92,9 +102,7 @@ Everything happened as expected.
 ## Web page in browsers (Playwright)
 
 ```text
-Run in 3 parts at the same time, each with its own database.
-chromium: 28 passed in 229.34s (0:03:49)
-firefox: 28 passed in 294.28s (0:04:54)
-webkit: 28 passed in 298.02s (0:04:58)
-Total: 84 passed
+........................................................................ [ 85%]
+............                                                             [100%]
+84 passed in 600.84s (0:10:00)
 ```
