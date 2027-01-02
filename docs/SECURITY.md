@@ -61,3 +61,16 @@ An administrator calls `POST /api/v1/admin/clients/{name}/contain`, or presses "
 - **A hacked RejoinGuard server, database, reviewer or administrator.** One reviewer is enough to approve.
 - **Encryption on the network** must come from HTTPS in front of the API.
 - **The newest requests of a chain.** If the last ones are removed, no gap shows until the device sends again.
+
+## Future work
+
+None of this is built yet.
+
+- **A total limit across all systems.** Today `per_day` counts each system by itself, so a thief can use the free requests
+  of every system that the laptop may change.
+- **A PIN before each administrator change.** A stolen laptop that is still unlocked would then not be enough.
+- **A stricter limit for new laptops.** A laptop with fewer than 20 committed requests in 28 days gets no risk score, so its daily
+  limit could be lower until it has a history.
+- **A weekly limit.** It would slow down a thief who stays below the daily limit every day.
+- **A faster risk score.** It adds 10.3 ms for 95 of 100 requests, and target M9 is less than 5 ms. Most of it is round trips to the
+  database. See `eval/speed_risk.md`.
