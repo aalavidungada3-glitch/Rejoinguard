@@ -108,6 +108,7 @@ const WHY = { REVIEW_REQUIRED: "a reviewer must approve it", BOUND_AMBIGUOUS: "i
   REVIEW_DECLINED: "the reviewer said no", KEY_REVOKED_REVIEW: "the laptop was reported stolen", KEY_REVOKED_DECLINED: "sent from a stolen laptop",
   KEY_REVOKED: "the laptop was reported stolen", CHAIN_GAP: "an earlier request is missing", CLIENT_QUOTA_WAIT: "this laptop has too many undecided requests",
   DAILY_LIMIT_REVIEW: "more changes than this laptop may make in a day without a reviewer", DAILY_LIMIT_DECLINED: "over the daily limit, and the reviewer said no",
+  RISK_REVIEW: "unusual for this laptop", RISK_DECLINED: "unusual for this laptop, and the reviewer said no",
   SIG_INVALID: "the signature does not match", IDEMPOTENCY_CONFLICT: "the same request with other content", REVIEWER_CLOSED: "closed by the reviewer",
   EPOCH_CLOSED: "an old chain", REPLAY_CONFLICT: "sent before" };
 const STATE = { UNSENT: ["Saved on the laptop", "wait"], SENT: ["Sent", "wait"], VALIDATED: ["Being checked", "wait"], ACCEPTED_PENDING_COMMIT: ["Valid, waits for its turn", "wait"],
@@ -206,7 +207,7 @@ class Laptop {
     const rows = await this.client.rows();
     this.box.classList.toggle("stolen", !!this.info.stolen); this.note.hidden = !this.info.stolen; this.form.hidden = !!this.info.stolen; this.report.hidden = !!this.info.stolen;
     this.list.replaceChildren(...(rows.length ? rows.reverse().map(r => {
-      const op = JSON.parse(r.body), s = r.status === "UNSENT" ? { status: "UNSENT" } : this.status[r.operationId] || { status: "SENT" }, [text, cls] = STATE[s.reason === "DAILY_LIMIT_REVIEW" ? "QUARANTINED" : s.status] || [s.status, ""];
+      const op = JSON.parse(r.body), s = r.status === "UNSENT" ? { status: "UNSENT" } : this.status[r.operationId] || { status: "SENT" }, [text, cls] = STATE[["DAILY_LIMIT_REVIEW", "RISK_REVIEW"].includes(s.reason) ? "QUARANTINED" : s.status] || [s.status, ""];
       const li = el("li", "", "row"), state = el("div"); state.append(el("span", text, "state " + cls)); if (why(s.reason)) state.append(el("small", ": " + why(s.reason)));
       li.append(el("div", `${op.sequence}. ${what(op.action, op.payload, op.resource_id)}`, "what"), state); return li;
     }) : [el("li", "No requests yet.")]));
@@ -238,6 +239,7 @@ async function drawHeld() {
   $("held").replaceChildren(...(operations.length ? operations.map(o => {
     const li = el("li", "", "row"), by = letterOf(o.client_id), text = el("div", "", "what"), buttons = el("div", "", "row");
     text.append(el("div", what(o.action, o.payload, o.resource_id) + where(o.action, o.resource_id)), el("small", `${by ? "Laptop " + by : o.client_id}: ${why(o.reason_code)}`));
+    for (const reason of o.unusual || []) text.append(el("div", reason));
     if (o.before_queue) text.append(el("small", ` Last 24 hours: ${o.free_used_24h} without a reviewer, ${o.allowed_24h} allowed by a reviewer.`));
     const add = (label, cls, body, then) => { const b = el("button", label, cls); b.onclick = async () => { b.disabled = true;
       try { await call("/api/v1/review/" + o.operation_uid, saved.reviewer, { justification: "demo page", ...body }); say("The reviewer's answer was recorded. RejoinGuard checks the request again."); if (then) await then(); b.blur(); await refresh(); }

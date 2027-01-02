@@ -33,7 +33,7 @@ from rejoinguard.intake.enroll import enroll_client
 from rejoinguard.policies.access import AccessPolicy, play as in_order
 from sdk.python import offline_client
 
-RISK = "RISK_REVIEW"
+RISK = daily_limit.RISK
 
 @contextmanager
 def risk_hold(marked: set):
@@ -51,12 +51,9 @@ def risk_hold(marked: set):
             return place
         savepoint.rollback()        # gives back the queue place
         return placement.Place("WAITING_DEPENDENCY", RISK)
-    daily_limit.HOLDS[RISK] = "RISK_DECLINED"
     admission.find_place = waiting.find_place = find_place
     try: yield
-    finally:
-        admission.find_place = waiting.find_place = real
-        del daily_limit.HOLDS[RISK]
+    finally: admission.find_place = waiting.find_place = real
 
 class HeldInQueue(AccessPolicy):
     """The other place to wait: a marked request takes its queue place, and is a doubt until the answer."""

@@ -54,6 +54,9 @@ Scenarios 18 and 19 belong to Phase 2.
 | Fourth request of a day waits for a reviewer, and blocks nobody else | `test_the_fourth_waits_outside_the_queue` |
 | Requests sent at the same moment cannot pass the daily limit | `test_requests_and_worker_at_the_same_moment` |
 | Waiting for a day does not make requests free | `test_waiting_for_a_day_does_not_make_requests_free` |
+| Request with a high risk score waits, and blocks no other device | `test_a_high_score_waits_outside_the_queue` |
+| A missing, changed or broken risk model changes nothing | `test_broken_model_changes_nothing`, `test_a_missing_or_changed_model_turns_the_check_off` |
+| Holds before the queue end like strict order | `test_same_result_as_strict_order_with_holds` |
 | Key revoked while a commit has no answer | `test_commit_without_an_answer_when_the_key_is_revoked` |
 
 **PRD, Section 12.1:** the formula for the worst case ignores prerequisites, but Scenario 14 expects them to

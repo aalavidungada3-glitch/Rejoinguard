@@ -21,6 +21,8 @@ from rejoinguard.intake.admission import submit
 from rejoinguard.intake.auth import find_principal
 from rejoinguard.intake.enroll import (
     contain_device, enroll_client, replace_grants, replace_token, revoke_key, set_client_status)
+from rejoinguard.risk.forest import Signals
+from rejoinguard.risk.reasons import reasons
 
 def without_nul(value):
     """PostgreSQL cannot store the NUL character, so it is refused here instead of crashing later."""
@@ -156,19 +158,27 @@ def quarantine(user: dict = Depends(current_user)):
             {"t": user["tenant_id"]}).mappings().all()
         # the oldest of each device and item come first, so one device cannot push the others off the list
         held = c.execute(text("""
-            SELECT operation_uid, client_id, action, resource_id, payload, reason_code, resource_key FROM (
+            SELECT operation_uid, client_id, action, resource_id, payload, reason_code, resource_key, application_id, r.features FROM (
               SELECT operation_uid, client_id, envelope ->> 'action' AS action, envelope ->> 'resource_id' AS resource_id,
-                envelope -> 'payload' AS payload, reason_code, resource_key, chain_verified_at,
+                envelope -> 'payload' AS payload, reason_code, resource_key, application_id, chain_verified_at,
                 row_number() OVER (PARTITION BY client_id, resource_key ORDER BY epoch, sequence) AS place
               FROM operations WHERE tenant_id = :t AND status = 'WAITING_DEPENDENCY' AND reason_code = ANY(:holds)) x
+            LEFT JOIN risk_scores r USING (operation_uid)
             ORDER BY place, chain_verified_at LIMIT 200"""),
             {"t": user["tenant_id"], "holds": list(daily_limit.HOLDS)}).mappings().all()
         line = lambda r: (r["client_id"], r["resource_key"], r["action"])
         used = {x: daily_limit.usage(c, user["tenant_id"], *x) for x in {line(r) for r in held}}
     quarantined = [dict(r) | {"operation_uid": str(r["operation_uid"]), "before_queue": False} for r in rows]
-    before = [{k: v for k, v in r.items() if k != "resource_key"} | {"operation_uid": str(r["operation_uid"]), "blocking": False,
+    before = [{k: v for k, v in r.items() if k not in ("resource_key", "application_id", "features")} | unusual(r) | {"operation_uid": str(r["operation_uid"]), "blocking": False,
         "before_queue": True, "free_used_24h": used[line(r)].committed, "allowed_24h": used[line(r)].allowed} for r in held]
     return {"operations": quarantined + before}
+
+def unusual(row) -> dict:
+    """What is unusual about a request that its risk score holds, in words. The score itself is not shown."""
+    if row["reason_code"] != daily_limit.RISK:
+        return {}
+    policy = registry.lookup(row["application_id"])[0] if registry.known(row["application_id"]) else None
+    return {"unusual": reasons(Signals(**row["features"]) if row["features"] else None, row["action"], getattr(policy, "words", {}).get(row["action"]))}
 
 class ReviewRequest(BaseModel):
     kind: Literal["CONFIRMATION", "CLOSURE"]

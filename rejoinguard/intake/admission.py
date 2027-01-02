@@ -8,6 +8,7 @@ from rejoinguard.intake import daily_limit
 from rejoinguard.intake.checks import chain_position, parse_envelope, signature_ok
 from rejoinguard.intake.placement import (
     MAX_TENANT, MAX_WAITING, Deferred, Place, find_place, resource_key, save_place, was_never_in_chain)
+from rejoinguard.risk import check as risk
 
 log = logging.getLogger("admission")
 MAX_BUFFERED = 1000       # early arrivals kept per device, and how far ahead they may be
@@ -94,6 +95,8 @@ def admit(c, env, digest, uid=None):
     c.execute(text("UPDATE operations SET chain_verified_at = now(), supersedes_operation_id = :r"
                    " WHERE operation_uid = :u"), {"u": uid, "r": None if denied else replaces})
     save_place(c, uid, place)
+    if place.score:
+        risk.save(c, uid, place.score)
     if denied:      # a trusted signature on something this device may not do
         audit(c, env.tenant_id, env.client_id, "DENIED", env.operation_id, denied)
     for d in {(d.client_id, d.operation_id) for d in env.declared_dependencies}:

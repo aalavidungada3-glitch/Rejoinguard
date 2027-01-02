@@ -6,6 +6,10 @@ x-app: &app
   read_only: true
   security_opt: ["no-new-privileges:true"]
 
+x-risk: &risk     # the API and the worker both admit requests, so both need the same
+  RISK_MODE: ${RISK_MODE:-off}
+  RISK_MODEL_SHA256: ${RISK_MODEL_SHA256:-}
+
 x-remote: &remote
   BOOKING_URL: http://booking:9000
   ADAPTER_SECRET: ${ADAPTER_SECRET:?run python -m scripts.make_env first}
@@ -45,6 +49,7 @@ services:
     restart: unless-stopped
     command: uvicorn rejoinguard.api.main:app --host 0.0.0.0 --port 8000
     environment:
+      <<: *risk
       RG_DB: postgresql+psycopg://rejoinguard_app:${RG_PASSWORD}@db:5432/rejoinguard
       DEMO_PAGE: ${DEMO_PAGE:-0}
       ACCESS_VIEW_DB: postgresql+psycopg://access_viewer:${ACCESS_VIEW_PASSWORD}@db:5432/access   # demo page only
@@ -61,7 +66,7 @@ services:
     restart: unless-stopped
     command: python -m rejoinguard.worker
     environment:
-      <<: *remote
+      <<: [*remote, *risk]
       RG_DB: postgresql+psycopg://rejoinguard_app:${RG_PASSWORD}@db:5432/rejoinguard
       ACCESS_DB: postgresql+psycopg://access_app:${ACCESS_PASSWORD}@db:5432/access
       TEXTILE_DB: postgresql+psycopg://textile_app:${TEXTILE_PASSWORD}@db:5432/textile

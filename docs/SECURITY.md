@@ -29,6 +29,7 @@ RejoinGuard's own server, its database, the reviewers and the administrators are
 | Held requests that block others | Safe bypass, 3 undecided requests per device and system | Provably safe work continues | attack `Stolen laptop: blocks the queue` |
 | Stolen laptop, after the report | `contain`: login stopped, keys revoked, unfinished work held | Nothing more starts to commit without a reviewer | `tests/test_stolen_device.py` |
 | Stolen laptop, before the report | Daily limit for each action and system (`per_day`) | More than the limit waits for a reviewer, before the queue | `tests/test_daily_limit.py`, attack `Stolen laptop: takes every free place` |
+| Unusual requests of a stolen laptop (off by default) | Risk score (`RISK_MODE=hold`) | Waits for a reviewer, before the queue. A score never approves anything | `tests/test_risk_hold.py` |
 | Flooding | Limits on size, rate, open requests, queue, device and tenant | Refused or waits | `tests/test_p1_limits.py`, `tests/test_load.py`, `eval/load.md` |
 | Another tenant's data | Every query is limited to the tenant | Looks like missing data | `test_other_tenants_and_missing_ids_look_the_same` |
 | Changing the log | Database trigger | Refused | `test_history_cannot_be_changed` |
@@ -53,6 +54,8 @@ An administrator calls `POST /api/v1/admin/clients/{name}/contain`, or presses "
   `Stolen laptop: takes every free place` in `eval/attacks.md`. Safe bypass does not help there. A daily limit does,
   but only in part: it counts each system by itself, the first requests of each day are free, and a thief who stays
   below it is not stopped. A permission without `per_day` has no daily limit.
+- **Everything that looks usual.** The risk score is off by default, and no trained model is included yet. A device with fewer than 20
+  committed requests in 28 days gets no score, and a patient thief can copy the normal habits of the laptop.
 - **A finished request** is not undone. The log shows which device did it.
 - **A lie by an honest device.** A signature shows who asked, not whether the request is wise.
 - **A hacked RejoinGuard server, database, reviewer or administrator.** One reviewer is enough to approve.

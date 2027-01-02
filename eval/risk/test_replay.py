@@ -5,7 +5,7 @@ from eval.risk.events import DataSet, Event
 from eval.risk.generate import START
 from eval.risk.replay import Lab, real_run, risk_hold
 from eval.risk.simulate import Method, play
-from rejoinguard.intake import admission, daily_limit, placement, waiting
+from rejoinguard.intake import admission, placement, waiting
 from sdk.python import offline_client
 
 @pytest.fixture(scope="module")
@@ -50,6 +50,6 @@ def test_with_the_real_daily_limit(lab, tmp_path):
 def test_the_middleware_is_as_before_afterwards():
     with pytest.raises(KeyError):
         with risk_hold(set()):
-            assert "RISK_REVIEW" in daily_limit.HOLDS
+            assert admission.find_place is waiting.find_place is not placement.find_place
             raise KeyError
-    assert admission.find_place is waiting.find_place is placement.find_place and "RISK_REVIEW" not in daily_limit.HOLDS
+    assert admission.find_place is waiting.find_place is placement.find_place

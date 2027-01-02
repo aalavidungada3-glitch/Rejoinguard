@@ -5,6 +5,7 @@ from urllib.parse import quote
 from sqlalchemy import text
 from rejoinguard.db.audit import audit
 from rejoinguard.intake import daily_limit
+from rejoinguard.risk import check as risk
 
 CLIENT_QUOTA = 3          # undecided operations one device may have on one item
 MAX_WAITING = 500         # waiting operations one device may have in total
@@ -22,6 +23,7 @@ class Place:
     status: str           # VALIDATED, WAITING_DEPENDENCY or REJECTED
     reason: str | None = None
     index: int | None = None
+    score: risk.Score | None = None     # new, and not saved yet
 
 def resource_key(env) -> str:
     parts = (env.tenant_id, env.application_id, env.resource_type, env.resource_id)
@@ -91,12 +93,28 @@ def find_place(c, env) -> Place:
     c.execute(text("INSERT INTO resource_queues (resource_key) VALUES (:k) ON CONFLICT DO NOTHING"),
               {"k": rkey})
     queue = c.execute(text("""
-        SELECT next_queue_index, admission_limit FROM resource_queues
-        WHERE resource_key = :k FOR UPDATE"""), {"k": rkey}).mappings().one()
+        SELECT next_queue_index, admission_limit, (
+            SELECT CASE WHEN coalesce(r.held, false) THEN 'MARKED' ELSE 'JOINED' END
+            FROM operations o LEFT JOIN risk_scores r USING (operation_uid)
+            WHERE o.tenant_id = :t AND o.client_id = :c AND o.operation_id = :o AND o.chain_verified_at IS NOT NULL) AS earlier
+        FROM resource_queues WHERE resource_key = :k FOR UPDATE"""),
+        {"k": rkey, "t": env.tenant_id, "c": env.client_id, "o": env.operation_id}).mappings().one()
+    # before anything can return, so that naming a prerequisite is no way around the score
+    # a request that joined the chain earlier keeps its saved result, and never gets a new score
+    score = None if queue["earlier"] else risk.assess(c, env, rkey)
+    place = place_in(c, env, rkey, queue, queue["earlier"] == "MARKED" or bool(score and score.held))
+    place.score = score
+    return place
+
+def place_in(c, env, rkey, queue, marked) -> Place:
+    """marked: its risk score asks for a reviewer."""
     problem = dependency_problem(c, env)
     if problem:
         return problem
     stop = daily_limit.ask(c, env, rkey)
+    # a marked request needs the answer in any case, so the reviewer sees it now and not after a wait for the quota
+    if marked and (stop is None or stop[1] == "CLIENT_QUOTA_WAIT") and not daily_limit.answer(c, env):
+        stop = ("WAITING_DEPENDENCY", daily_limit.RISK)
     if stop:
         return Place(*stop)
     if quota_full(c, env, rkey):

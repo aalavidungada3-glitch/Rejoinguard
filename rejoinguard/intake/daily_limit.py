@@ -8,7 +8,9 @@ from rejoinguard import registry
 
 log = logging.getLogger("daily_limit")
 REVIEW = "DAILY_LIMIT_REVIEW"
-HOLDS = {REVIEW: "DAILY_LIMIT_DECLINED"}        # why a request waits before the queue: its reason after a decline
+RISK = "RISK_REVIEW"        # held by its risk score, see rejoinguard/risk/check.py
+# why a request waits before the queue: its reason after a decline. One answer is enough, whatever it was held for
+HOLDS = {REVIEW: "DAILY_LIMIT_DECLINED", RISK: "RISK_DECLINED"}
 
 class Usage(NamedTuple):
     committed: int      # free requests that took effect

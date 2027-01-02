@@ -288,6 +288,17 @@ def test_reviewer_page_shows_held_requests(demo):
     expect(demo.admin("field-six")).to_have_count(0)
     expect(demo.page.locator("#log")).to_contain_text("HELD_BEFORE_QUEUE")
 
+def test_reviewer_page_shows_what_is_unusual(demo):
+    """The list is invented, because the risk check is off in the demo."""
+    row = {"operation_uid": "00000000-0000-0000-0000-000000000001", "client_id": "other", "action": "grant_admin", "resource_id": "PAYROLL",
+           "payload": {"user": "field-odd"}, "reason_code": "RISK_REVIEW", "blocking": False, "before_queue": True, "free_used_24h": 2, "allowed_24h": 0,
+           "unusual": ["8 new administrators today, usually about 1.", "<b>This device never changed this system before.</b>"]}
+    demo.page.route("**/api/v1/quarantine", lambda route: route.fulfill(json={"operations": [row]}))
+    held = demo.held("field-odd")
+    expect(held).to_contain_text("unusual for this laptop")
+    for words in row["unusual"]: expect(held).to_contain_text(words)        # as text, never as HTML
+    expect(held.get_by_role("button")).to_have_text(["Allow", "Decline", "Decline and report the laptop"])
+
 # ---- things that go wrong in real life
 
 def test_a_laptop_reported_somewhere_else_does_not_freeze_the_page(demo):

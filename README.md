@@ -32,8 +32,9 @@ If port 5432 is busy, add the line `DB_PORT=5433` to `.env`. Without Node.js, 2 
 | The comparison with escrow and strict order | `python -m eval.run 5000` |
 | The charts | `python -m eval.charts` |
 | Speed on this computer | `python -m eval.speed 1000` |
+| What the risk score adds to each request | `python -m eval.speed 1000 --risk` |
 | A flood from one device (about 1 minute, needs Docker) | `python -m eval.load` |
-| Only the tests | `python -m pytest --ignore=tests/browser` (expect 494 passed) |
+| Only the tests | `python -m pytest --ignore=tests/browser` (expect 707 passed, with the packages in `requirements-ml.txt`) |
 | The tests of the web page | See below |
 
 ## Test the web page in browsers
@@ -80,6 +81,19 @@ A permission can have a daily limit, next to its other limits: `{"users": "field
 requests of one device with one action on one item in 24 hours. More than that waits for a reviewer, before the queue,
 so other devices are not held up. An allowed request uses up nothing. Without `per_day` there is no limit. The value 3
 fits the demo and is no general advice: choose it from your own normal use.
+
+## Risk score
+
+Off by default, and **no trained model is included yet**, so turning it on does nothing until there is a `rejoinguard/risk/model.json`.
+It compares each request with the earlier ones of the same device. Settings in `.env`, for the API and the worker:
+
+| Setting | Meaning |
+|---|---|
+| `RISK_MODE` | `off`, `shadow` (scores are saved, nothing is held) or `hold` (a high score waits for a reviewer, before the queue) |
+| `RISK_MODEL_SHA256` | The SHA-256 of `model.json`. If it does not match, the check is off and the log says so |
+
+A score is computed once, when a request arrives. It can only send a request to a reviewer, who sees the reasons in words. If the
+model fails, requests go on as without it, and the daily limit still applies.
 
 ## The applications
 

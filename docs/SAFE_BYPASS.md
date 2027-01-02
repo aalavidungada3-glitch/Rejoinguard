@@ -37,7 +37,8 @@ One detail for careful readers: the time limit of a held request runs only while
 goes first, the held request can get more time, so a different D may happen. The claim compares both orders for the
 **same** D. It does not say that the time limit ends at the same moment.
 
-Requests over the daily limit wait **before** the queue (`intake/daily_limit.py`). They are not in Q and do not enter
+Requests over the daily limit, and requests that the risk score marks, wait **before** the queue (`intake/placement.py`). The
+score is computed once, when a request arrives, so it cannot depend on whether another one went first. These requests are not in Q and do not enter
 the proof. When a reviewer allows one, it joins at the end like a new request. Two things follow:
 
 - The guarantee is about queue order, the order in which requests get a place. It is not about the order in which
@@ -54,7 +55,8 @@ the proof. When a reviewer allows one, it joins at the end like a new request. T
 ## Evidence
 
 `test_same_final_result_as_strict_order` compares 3,000 random queues of the admin rule with strict order, and
-`test_same_final_result_as_strict_fifo` does this for stock. These tests support the proof. They do not replace it.
+`test_same_final_result_as_strict_fifo` does this for stock. `test_same_result_as_strict_order_with_holds` does it with holds
+before the queue, on PostgreSQL. These tests support the proof. They do not replace it.
 
 ## Compared with escrow (O'Neil, 1986)
 
