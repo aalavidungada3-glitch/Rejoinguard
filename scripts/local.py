@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from sqlalchemy import create_engine
 
-RG_TABLES = [f"rejoinguard/db/{f}.sql" for f in ("schema", "days_6_to_10", "hardening", "integrity")]
+RG_TABLES = [f"rejoinguard/db/{f}.sql" for f in ("schema", "days_6_to_10", "hardening", "integrity", "risk")]
 
 def load_env(path=".env") -> None:
     if Path(path).exists():

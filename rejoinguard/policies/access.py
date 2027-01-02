@@ -147,3 +147,9 @@ class AccessPolicy:
 
     def derive_dependencies(self, op, snap): return []
     def reviewable_reasons(self): return ["REVIEW_REQUIRED"]
+
+    # ---- optional, for the risk check. Nothing here is part of a decision
+
+    words = {"grant_admin": ("new administrator", "new administrators"), "revoke_admin": ("removed administrator", "removed administrators"),
+             "raise_limit": ("higher limit", "higher limits")}
+    subject_field = "user"      # where a request names a person

@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 import pytest
 
-CORE = [f for d in ("contracts", "engine", "intake") for f in Path("rejoinguard", d).glob("*.py")]
+CORE = [f for d in ("contracts", "engine", "intake", "risk") for f in Path("rejoinguard", d).glob("*.py")]
 
 @pytest.mark.parametrize("file", CORE, ids=str)
 def test_no_application_imports(file):
