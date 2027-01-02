@@ -1,8 +1,8 @@
 # Verification report
 
-- Date: 2027-01-02 04:05 UTC
+- Date: 2027-01-02 04:22 UTC
 - Computer: Windows-11-10.0.26300-SP0, Python 3.12.7, Node.js v24.11.1
-- Commit: 530ad26
+- Commit: 4ac6fcf
 
 | Check | Result |
 |---|---|
@@ -41,29 +41,40 @@ all installed
 ## Test suite (PostgreSQL)
 
 ```text
-........................................................................ [ 11%]
-........................................................................ [ 22%]
-........................................................................ [ 33%]
-........................................................................ [ 44%]
-........................................................................ [ 55%]
-........................................................................ [ 66%]
-........................................................................ [ 77%]
-........................................................................ [ 88%]
-........................................................................ [ 99%]
-...                                                                      [100%]
+p1:
+........................................................................ [ 24%]
+........................................................................ [ 48%]
+........................................................................ [ 72%]
+........................................................................ [ 96%]
+.........                                                                [100%]
 ============================== warnings summary ===============================
 .venv\Lib\site-packages\starlette\testclient.py:45
   C:\Users\punni\Downloads\rejoinguard-ml\.venv\Lib\site-packages\starlette\testclient.py:45: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
     _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-651 passed, 1 warning in 653.07s (0:10:53)
+297 passed, 1 warning in 285.25s (0:04:45)
+p2:
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+........................................................................ [ 52%]
+........................................................................ [ 70%]
+........................................................................ [ 87%]
+..................................................                       [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:45
+  C:\Users\punni\Downloads\rejoinguard-ml\.venv\Lib\site-packages\starlette\testclient.py:45: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+410 passed, 1 warning in 300.34s (0:05:00)
+Total: 707 passed
 ```
 
 ## Complete system (Docker)
 
 ```text
-1. SERVER-C47B77 may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
+1. SERVER-C6D80A may have 3 administrators and has 1. Two requests made offline arrive in the wrong order
    'remove asha' arrives first : BUFFERED_GAP
    'add asha' arrives          : COMMITTED (OK)
    'remove asha' now           : COMMITTED (OK)
@@ -71,8 +82,8 @@ all installed
    laptop a asks for 5 places  : QUARANTINED (REVIEW_REQUIRED)
    laptop b adds ravi          : COMMITTED (OK)
 3. A one-time code is used on two offline laptops
-   device-eb03f6               : COMMITTED (OK)
-   device-6a2fe9               : REJECTED (CODE_ALREADY_USED)
+   device-c1f3b5               : COMMITTED (OK)
+   device-3f3bfd               : REJECTED (CODE_ALREADY_USED)
 4. Attacks
    forged request              : SIG_INVALID
    changed request             : IDEMPOTENCY_CONFLICT
@@ -102,7 +113,7 @@ Everything happened as expected.
 ## Web page in browsers (Playwright)
 
 ```text
-........................................................................ [ 85%]
-............                                                             [100%]
-84 passed in 600.84s (0:10:00)
+........................................................................ [ 82%]
+...............                                                          [100%]
+87 passed in 617.28s (0:10:17)
 ```
